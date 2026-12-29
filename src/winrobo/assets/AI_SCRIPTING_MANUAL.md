@@ -17,8 +17,11 @@
 
 ### ウィンドウ取得・起動
 - `with wr.app(command, title=None, timeout=10.0, close_on_exit=True) as win:` — **推奨スイート構文**: プロセス起動 → ウィンドウ出現待機＆前面化 → ブロック終了時に自動でクローズ・終了
+  - **コマンドライン引数の指定**: `command` にリスト形式（スペースを含むパスでも安全・推奨）または文字列形式で指定可能
+    - 例: `with wr.app(["notepad.exe", r"C:\work\memo.txt"], title="memo") as win:`
+    - 例: `with wr.app(["python.exe", "tool.py", "--mode", "auto"], title="Tool", close_on_exit=False) as win:`
 - `win = wr.window(title, timeout=5.0, regex=False)` — 表示中のウィンドウ（モーダル子ダイアログ含む）を取得
-- `win = wr.launch(command, title=None, timeout=10.0)` — アプリを起動し、必要ならウィンドウ出現まで待機（自動終了なし）
+- `win = wr.launch(command, title=None, timeout=10.0)` — アプリを起動し、必要ならウィンドウ出現まで待機（リスト／文字列で引数指定可・自動終了なし）
 - `wr.list_windows() -> list[dict]` — 現在表示中のウィンドウ一覧（`hwnd`, `title`）を取得
 - `win.focus()` / `win.close()`
 
@@ -29,8 +32,8 @@
   - `retries` + `verify_appear` / `verify_gone`: クリック後に期待要素が出現／消滅するまで自動リトライ
 - `win.double_click(target, mode="auto", timeout=5.0)`
 - `win.right_click(target, mode="auto", timeout=5.0)`
-- `win.type_text(text, target=None, mode="auto", timeout=5.0, clear=False)` — Unicode 直接入力
-- `win.paste(text, target=None, mode="auto", timeout=5.0, clear=False)` — クリップボード経由の高速貼り付け（日本語・長文推奨）
+- `win.type_text(text, target=None, mode="auto", timeout=5.0, clear=False)` — Unicode 直接入力（`target` にはラベル文字列・任意座標 `(x, y)`・省略時はフォーカス中位置を指定可）
+- `win.paste(text, target=None, mode="auto", timeout=5.0, clear=False)` — クリップボード経由の高速貼り付け（日本語・複数行推奨、`target` にはラベル文字列・任意座標 `(x, y)`・省略可）
 - `win.press(key_combo)` — 例: `"enter"`, `"tab"`, `"esc"`, `"ctrl+s"`, `"ctrl+c"`, `"alt+f4"`
 - `win.drag(source, destination, mode="auto", timeout=5.0, duration=0.25)` — ドラッグ＆ドロップ
 - `win.scroll(clicks, target=None, mode="auto", timeout=5.0)` — マウスホイール（正=上、負=下）
