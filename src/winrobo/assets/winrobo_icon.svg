@@ -1,43 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="roboBlue" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#3b82f6"/>
       <stop offset="100%" stop-color="#1d4ed8"/>
     </linearGradient>
-    <linearGradient id="head" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#eff6ff"/>
-      <stop offset="100%" stop-color="#dbeafe"/>
+    <linearGradient id="roboAccent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#2563eb"/>
     </linearGradient>
   </defs>
 
-  <!-- Clean blue rounded-square icon background -->
-  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg)"/>
-
-  <!-- Antenna -->
-  <line x1="128" y1="62" x2="128" y2="82" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
-  <circle cx="128" cy="48" r="14" fill="#93c5fd" stroke="#ffffff" stroke-width="8"/>
-  <rect x="96" y="78" width="64" height="14" rx="5" fill="#bfdbfe"/>
+  <!-- Antenna (transparent background) -->
+  <line x1="128" y1="44" x2="128" y2="74" stroke="#1e3a8a" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="128" cy="30" r="18" fill="#facc15" stroke="#1e3a8a" stroke-width="8"/>
+  <circle cx="122" cy="24" r="4" fill="#ffffff"/>
+  <rect x="88" y="68" width="80" height="18" rx="6" fill="url(#roboAccent)" stroke="#1e3a8a" stroke-width="6"/>
 
   <!-- Side ears -->
-  <rect x="30" y="126" width="22" height="54" rx="7" fill="#bfdbfe"/>
-  <rect x="204" y="126" width="22" height="54" rx="7" fill="#bfdbfe"/>
+  <rect x="12" y="122" width="28" height="68" rx="9" fill="url(#roboAccent)" stroke="#1e3a8a" stroke-width="6"/>
+  <rect x="216" y="122" width="28" height="68" rx="9" fill="url(#roboAccent)" stroke="#1e3a8a" stroke-width="6"/>
 
-  <!-- Robot head -->
-  <rect x="52" y="92" width="152" height="122" rx="22" fill="url(#head)"/>
+  <!-- Main blue robot head -->
+  <rect x="38" y="84" width="180" height="148" rx="28" fill="url(#roboBlue)" stroke="#1e3a8a" stroke-width="7"/>
 
-  <!-- Eyes (bright yellow with blue outline for high contrast) -->
-  <circle cx="96" cy="138" r="15" fill="#facc15" stroke="#1d4ed8" stroke-width="5"/>
-  <circle cx="91" cy="133" r="3.5" fill="#ffffff"/>
-  <circle cx="160" cy="138" r="15" fill="#facc15" stroke="#1d4ed8" stroke-width="5"/>
-  <circle cx="155" cy="133" r="3.5" fill="#ffffff"/>
+  <!-- Yellow eyes -->
+  <circle cx="92" cy="142" r="20" fill="#facc15" stroke="#1e3a8a" stroke-width="6"/>
+  <circle cx="85" cy="135" r="5" fill="#ffffff"/>
+  <circle cx="164" cy="142" r="20" fill="#facc15" stroke="#1e3a8a" stroke-width="6"/>
+  <circle cx="157" cy="135" r="5" fill="#ffffff"/>
 
   <!-- Simple 5-bar grille mouth -->
-  <rect x="82" y="172" width="92" height="24" rx="7" fill="#1e40af"/>
+  <rect x="74" y="182" width="108" height="30" rx="8" fill="#1e3a8a"/>
   <g fill="#93c5fd">
-    <rect x="89" y="177" width="12" height="14" rx="2.5"/>
-    <rect x="105.5" y="177" width="12" height="14" rx="2.5"/>
-    <rect x="122" y="177" width="12" height="14" rx="2.5"/>
-    <rect x="138.5" y="177" width="12" height="14" rx="2.5"/>
-    <rect x="155" y="177" width="12" height="14" rx="2.5"/>
+    <rect x="82" y="188" width="14" height="18" rx="3"/>
+    <rect x="101.5" y="188" width="14" height="18" rx="3"/>
+    <rect x="121" y="188" width="14" height="18" rx="3"/>
+    <rect x="140.5" y="188" width="14" height="18" rx="3"/>
+    <rect x="160" y="188" width="14" height="18" rx="3"/>
   </g>
 </svg>
