@@ -16,8 +16,9 @@
 ## 2. 公開 API リファレンス (`import winrobo as wr`)
 
 ### ウィンドウ取得・起動
+- `with wr.app(command, title=None, timeout=10.0, close_on_exit=True) as win:` — **推奨スイート構文**: プロセス起動 → ウィンドウ出現待機＆前面化 → ブロック終了時に自動でクローズ・終了
 - `win = wr.window(title, timeout=5.0, regex=False)` — 表示中のウィンドウ（モーダル子ダイアログ含む）を取得
-- `win = wr.launch(command, title=None, timeout=10.0)` — アプリを起動し、必要ならウィンドウ出現まで待機
+- `win = wr.launch(command, title=None, timeout=10.0)` — アプリを起動し、必要ならウィンドウ出現まで待機（自動終了なし）
 - `wr.list_windows() -> list[dict]` — 現在表示中のウィンドウ一覧（`hwnd`, `title`）を取得
 - `win.focus()` / `win.close()`
 

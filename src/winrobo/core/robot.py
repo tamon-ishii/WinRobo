@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import threading
 import time
 from dataclasses import asdict, dataclass
@@ -563,6 +564,25 @@ class Robot:
         )
         return Window(self, ref) if ref is not None else None
 
+    def app(
+        self,
+        command: str | list[str],
+        *,
+        title: str | None = None,
+        timeout: float = 10.0,
+        regex: bool = False,
+        close_on_exit: bool = True,
+    ) -> AppSession:
+        """Context manager to launch a process, attach to its window, and optionally close on exit."""
+        return AppSession(
+            self,
+            command=command,
+            title=title,
+            timeout=timeout,
+            regex=regex,
+            close_on_exit=close_on_exit,
+        )
+
     def window(self, title: str, *, timeout: float = 5.0, regex: bool = False) -> Window:
         self._check_cancelled()
         start = time.monotonic()
@@ -689,3 +709,66 @@ class Robot:
         while time.monotonic() < end:
             self._check_cancelled()
             time.sleep(min(0.05, max(0.0, end - time.monotonic())))
+
+
+class AppSession:
+    """Context manager for `with wr.app('notepad.exe', title='メモ帳') as win:` syntax."""
+
+    def __init__(
+        self,
+        robot: Robot,
+        *,
+        command: str | list[str],
+        title: str | None = None,
+        timeout: float = 10.0,
+        regex: bool = False,
+        close_on_exit: bool = True,
+    ) -> None:
+        self._robot = robot
+        self.command = command
+        self.title = title
+        self.timeout = timeout
+        self.regex = regex
+        self.close_on_exit = close_on_exit
+        self.process: subprocess.Popen[Any] | None = None
+        self.window: Window | None = None
+
+    def __enter__(self) -> Window | None:
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        if isinstance(self.command, str):
+            self.process = subprocess.Popen(self.command, shell=True)
+        else:
+            self.process = subprocess.Popen(self.command)
+
+        if self.title:
+            self.window = self._robot.window(self.title, timeout=self.timeout, regex=self.regex)
+            self.window.focus()
+
+        self._robot._emit_step(
+            action="app_enter",
+            target=str(self.command),
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"title={self.window.title}" if self.window else "",
+        )
+        return self.window
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        if not self.close_on_exit:
+            return
+        if self.window is not None:
+            try:
+                self.window.close()
+            except Exception:
+                pass
+        if self.process is not None and self.process.poll() is None:
+            try:
+                self.process.terminate()
+                self.process.wait(timeout=3.0)
+            except Exception:
+                try:
+                    self.process.kill()
+                except Exception:
+                    pass

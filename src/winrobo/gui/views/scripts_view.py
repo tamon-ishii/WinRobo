@@ -26,6 +26,7 @@ from winrobo.gui.highlighter import PythonSyntaxHighlighter
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
 
 WINROBO_SNIPPETS: list[tuple[str, str]] = [
+    ("アプリ起動 (with 構文)", 'with wr.app("notepad.exe", title="メモ帳", timeout=10.0) as win:\n    win.paste("Hello!")\n'),
     ("ウィンドウ取得", 'win = wr.window("タイトル", timeout=10.0)\nwin.focus()\n'),
     ("クリック (自動/視覚フォールバック)", 'win.click("ボタン名", mode="auto", timeout=5.0)\n'),
     ("日本語ペースト入力", 'win.paste("テキスト", target="入力欄", clear=True)\n'),
@@ -194,6 +195,28 @@ class ScriptsView(QWidget):
         self.refresh_scripts()
         self.scripts_changed.emit()
         return rec
+
+    def import_script_files(self, paths: list[Path]) -> list[ScriptRecord]:
+        """Import one or more .py files (e.g. from drag-and-drop) into the script store."""
+        imported: list[ScriptRecord] = []
+        for path in paths:
+            p = Path(path)
+            if not p.is_file() or p.suffix.lower() != ".py":
+                continue
+            code = p.read_text(encoding="utf-8", errors="replace")
+            rec = self.store.save_script(p.stem, code)
+            imported.append(rec)
+            self.log_emitted.emit(f"[import] スクリプトを追加しました: {rec.name} ({p.name})")
+
+        if imported:
+            last = imported[-1]
+            self._current_script_id = last.id
+            self.name_edit.setText(last.name)
+            self.code_editor.setPlainText(last.code)
+            self.refresh_scripts()
+            self.status_label.setText(f"{len(imported)} 件のスクリプトを追加しました: {last.name}")
+            self.scripts_changed.emit()
+        return imported
 
     def save_current_script(self) -> ScriptRecord | None:
         name = self.name_edit.text().strip() or "Untitled"

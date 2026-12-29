@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon
+from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QFont, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
 from pyside6_dark_theme import (
@@ -94,6 +94,7 @@ class WinRoboMainWindow(BaseMainWindow):
         self.setWindowTitle("WinRobo - Windows 自動操作")
         self.setWindowIcon(build_tray_icon())
         self.resize(1040, 700)
+        self.setAcceptDrops(True)
 
         # Initialize pyside6-dark-theme ThemeManager (restores custom theme_config if saved)
         app = QApplication.instance()
@@ -277,6 +278,35 @@ class WinRoboMainWindow(BaseMainWindow):
         self.scripts_view.stop_execution()
         self.scheduler.cancel_current()
         self.logs_view.append_log("[failsafe] 緊急停止ホットキー (Ctrl+Alt+Esc) を検知し実行を中断しました")
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        mime = event.mimeData()
+        if mime is not None and mime.hasUrls():
+            if any(
+                url.isLocalFile() and Path(url.toLocalFile()).suffix.lower() == ".py"
+                for url in mime.urls()
+            ):
+                event.acceptProposedAction()
+                return
+        event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        mime = event.mimeData()
+        if mime is None or not mime.hasUrls():
+            event.ignore()
+            return
+        py_files = [
+            Path(url.toLocalFile())
+            for url in mime.urls()
+            if url.isLocalFile() and Path(url.toLocalFile()).suffix.lower() == ".py"
+        ]
+        if not py_files:
+            event.ignore()
+            return
+        imported = self.scripts_view.import_script_files(py_files)
+        if imported:
+            self.tabs.setCurrentWidget(self.scripts_view)
+        event.acceptProposedAction()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._force_quit and self.app_settings.minimize_to_tray_on_close:

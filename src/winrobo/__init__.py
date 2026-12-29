@@ -15,7 +15,7 @@ from winrobo.core.errors import (
     WinRoboError,
 )
 from winrobo.core.resolver import DetectionMode, ResolvedElement
-from winrobo.core.robot import Robot, StepLog, Window
+from winrobo.core.robot import AppSession, Robot, StepLog, Window
 
 __version__ = "0.1.0"
 
@@ -38,6 +38,19 @@ def launch(
     command: str | list[str], *, title: str | None = None, timeout: float = 10.0
 ) -> Window | None:
     return get_default_robot().launch(command, title=title, timeout=timeout)
+
+
+def app(
+    command: str | list[str],
+    *,
+    title: str | None = None,
+    timeout: float = 10.0,
+    regex: bool = False,
+    close_on_exit: bool = True,
+) -> AppSession:
+    return get_default_robot().app(
+        command, title=title, timeout=timeout, regex=regex, close_on_exit=close_on_exit
+    )
 
 
 def window(title: str, *, timeout: float = 5.0, regex: bool = False) -> Window:
@@ -107,6 +120,7 @@ def unique_path(directory: str | Path, stem: str, suffix: str = ".txt") -> Path:
 
 
 __all__ = [
+    "AppSession",
     "DetectionMode",
     "ElementNotFoundError",
     "ExecutionCancelledError",
@@ -120,6 +134,7 @@ __all__ = [
     "Window",
     "WindowNotFoundError",
     "__version__",
+    "app",
     "click",
     "clipboard_get",
     "clipboard_set",

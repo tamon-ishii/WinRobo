@@ -8,7 +8,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QDialog
 from pyside6_base_main_window import ThemeMode
 from pyside6_dark_theme import ThemeSettingsDialog, apply_dark_theme
@@ -205,6 +206,43 @@ def test_all_views_buttons_triggers_and_logs(tmp_path: Path) -> None:
 
         # Delete script button
         win.scripts_view.delete_current_script()
+
+        # --- Drag-and-drop .py script import onto MainWindow ---
+        py1 = tmp_path / "dropped_one.py"
+        py2 = tmp_path / "dropped_two.py"
+        txt = tmp_path / "ignored.txt"
+        py1.write_text("import winrobo as wr\nprint('ONE')\n", encoding="utf-8")
+        py2.write_text("import winrobo as wr\nprint('TWO')\n", encoding="utf-8")
+        txt.write_text("not python", encoding="utf-8")
+
+        # Reject non-.py drop
+        mime_txt = QMimeData()
+        mime_txt.setUrls([QUrl.fromLocalFile(str(txt))])
+        drag_txt = QDragEnterEvent(
+            QPointF(10, 10).toPoint(), Qt.DropAction.CopyAction, mime_txt, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        )
+        win.dragEnterEvent(drag_txt)
+        assert drag_txt.isAccepted() is False
+
+        # Accept and import multiple .py files
+        mime_py = QMimeData()
+        mime_py.setUrls([QUrl.fromLocalFile(str(py1)), QUrl.fromLocalFile(str(py2)), QUrl.fromLocalFile(str(txt))])
+        drag_py = QDragEnterEvent(
+            QPointF(10, 10).toPoint(), Qt.DropAction.CopyAction, mime_py, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        )
+        win.dragEnterEvent(drag_py)
+        assert drag_py.isAccepted() is True
+
+        drop_ev = QDropEvent(
+            QPointF(10, 10), Qt.DropAction.CopyAction, mime_py, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+        )
+        win.dropEvent(drop_ev)
+        assert drop_ev.isAccepted() is True
+        assert win.tabs.currentWidget() is win.scripts_view
+        assert win.scripts_view.name_edit.text() == "dropped_two"
+        saved_names = {s.name for s in win.workspace.list_scripts()}
+        assert {"dropped_one", "dropped_two"}.issubset(saved_names)
+        assert "ignored" not in saved_names
     finally:
         win._force_quit = True
         win.failsafe.stop()

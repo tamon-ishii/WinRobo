@@ -130,6 +130,21 @@ def test_robot_facade_and_cancellation() -> None:
         bot.sleep(1.0)
 
 
+def test_app_context_manager_launch_and_cleanup() -> None:
+    import sys
+
+    native = FakeNativeBackend()
+    bot = Robot(
+        native_backend=native,  # type: ignore[arg-type]
+        vision_pipeline=FakeVisionPipeline(),  # type: ignore[arg-type]
+        input_driver=InputDriver(dry_run=True),
+    )
+    with bot.app([sys.executable, "-c", "import time; time.sleep(10)"], title="FakeWin") as win:
+        assert win is not None
+        assert win.title == "FakeWin"
+    # Process should have been terminated cleanly on exit
+
+
 def test_in_process_exec_runner_success_and_error() -> None:
     res = execute_script_in_process(
         "import winrobo as wr\nprint('HELLO_WINROBO', wr.__version__)\n",
