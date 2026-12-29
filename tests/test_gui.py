@@ -22,8 +22,8 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
     app = _get_app()
     win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=True)
     try:
-        # Verify BaseMainWindow + all 6 tabs + custom robot icon + SVG tab icons initialized
-        assert win.tabs.count() == 6
+        # Verify BaseMainWindow + all 5 tabs + custom robot icon + SVG tab icons initialized
+        assert win.tabs.count() == 5
         assert not win.windowIcon().isNull()
         assert not win.tray.icon().isNull()
         for i in range(win.tabs.count()):
@@ -55,12 +55,6 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
         win.recorder_view.name_edit.setText("RecTest")
         win.recorder_view._send_to_editor()
         assert win.scripts_view.name_edit.text() == "RecTest"
-
-        # External AIView -> ScriptsView signal integration (paste + AST validation)
-        win.ai_view.code_preview.setPlainText("```python\nimport winrobo as wr\nwr.sleep(0.1)\n```")
-        win.ai_view.name_edit.setText("AITest")
-        win.ai_view._apply_to_editor()
-        assert win.scripts_view.name_edit.text() == "AITest"
 
         # SettingsView save
         win.settings_view.ep_combo.setCurrentText("cpu")

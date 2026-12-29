@@ -18,11 +18,10 @@ from pyside6_dark_theme import (
     open_color_settings_dialog,
 )
 
-from winrobo.cli import get_third_party_licenses_text
+from winrobo.cli import get_ai_manual_text, get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.failsafe import GlobalEmergencyStop
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
-from winrobo.gui.views.ai_view import AIView
 from winrobo.gui.views.logs_view import LogsView
 from winrobo.gui.views.recorder_view import RecorderView
 from winrobo.gui.views.schedule_view import ScheduleView
@@ -121,14 +120,12 @@ class WinRoboMainWindow(BaseMainWindow):
 
         self.scripts_view = ScriptsView(self.workspace, entry_script=entry_script, parent=self)
         self.recorder_view = RecorderView(parent=self)
-        self.ai_view = AIView(parent=self)
         self.schedule_view = ScheduleView(self.workspace, self.scheduler, parent=self)
         self.logs_view = LogsView(self.workspace, parent=self)
         self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
 
         self.tabs.addTab(self.scripts_view, "スクリプト")
         self.tabs.addTab(self.recorder_view, "操作録画")
-        self.tabs.addTab(self.ai_view, "外部 AI 連携")
         self.tabs.addTab(self.schedule_view, "スケジュール")
         self.tabs.addTab(self.logs_view, "実行ログ")
         self.tabs.addTab(self.settings_view, "設定")
@@ -139,7 +136,6 @@ class WinRoboMainWindow(BaseMainWindow):
         for page, icon_file in (
             (self.scripts_view, "tab_scripts.svg"),
             (self.recorder_view, "tab_recorder.svg"),
-            (self.ai_view, "tab_ai.svg"),
             (self.schedule_view, "tab_schedule.svg"),
             (self.logs_view, "tab_logs.svg"),
             (self.settings_view, "tab_settings.svg"),
@@ -157,7 +153,6 @@ class WinRoboMainWindow(BaseMainWindow):
         self.scripts_view.log_emitted.connect(self.logs_view.append_log)
         self.scripts_view.scripts_changed.connect(self.schedule_view.refresh)
         self.recorder_view.script_ready.connect(self._on_external_script_ready)
-        self.ai_view.script_ready.connect(self._on_external_script_ready)
         self.settings_view.settings_saved.connect(self._on_settings_saved)
         self.settings_view.theme_dialog_requested.connect(self.open_theme_settings_dialog)
         self.scheduler_log_signal.connect(self.logs_view.append_log)
@@ -187,6 +182,9 @@ class WinRoboMainWindow(BaseMainWindow):
         self.attach_layout_menu(view_menu)
 
         help_menu = self.menuBar().addMenu("ヘルプ(&H)")
+        act_copy_manual = QAction("AI 用スクリプトマニュアルをコピー", self)
+        act_copy_manual.triggered.connect(self.copy_ai_manual_to_clipboard)
+        help_menu.addAction(act_copy_manual)
         act_licenses = QAction("ライセンス情報 (OSS)...", self)
         act_licenses.triggered.connect(self.show_licenses_dialog)
         help_menu.addAction(act_licenses)
@@ -253,6 +251,12 @@ class WinRoboMainWindow(BaseMainWindow):
             self.settings_manager.save(self.app_settings)
             self.logs_view.append_log("[theme] テーマ＆カラー設定を更新・保存しました")
         return updated
+
+    def copy_ai_manual_to_clipboard(self) -> None:
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.clipboard().setText(get_ai_manual_text())
+            self.logs_view.append_log("[manual] AI スクリプト実装マニュアルをクリップボードにコピーしました")
 
     def show_licenses_dialog(self) -> None:
         dlg = QDialog(self)
