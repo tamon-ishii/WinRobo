@@ -1,27 +1,127 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- Rounded badge background for visibility on both dark and light Windows taskbars -->
-  <rect x="12" y="12" width="232" height="232" rx="48" fill="#182234" stroke="#38bdf8" stroke-width="8"/>
+  <defs>
+    <!-- Deep royal-to-navy blue app badge background -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
 
-  <!-- Antenna -->
-  <circle cx="128" cy="48" r="14" fill="none" stroke="#f8fafc" stroke-width="10"/>
-  <line x1="128" y1="62" x2="128" y2="82" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
-  <rect x="92" y="80" width="72" height="14" rx="5" fill="#38bdf8"/>
+    <!-- Metallic blue robot head body -->
+    <linearGradient id="headGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="40%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1e40af"/>
+    </linearGradient>
 
-  <!-- Side ears -->
-  <rect x="30" y="124" width="22" height="58" rx="6" fill="none" stroke="#38bdf8" stroke-width="10"/>
-  <rect x="204" y="124" width="22" height="58" rx="6" fill="none" stroke="#38bdf8" stroke-width="10"/>
+    <!-- Top bevel highlight -->
+    <linearGradient id="bevelGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dbeafe" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#93c5fd" stop-opacity="0.0"/>
+    </linearGradient>
 
-  <!-- Robot head -->
-  <rect x="52" y="94" width="152" height="124" rx="16" fill="#0f172a" stroke="#f8fafc" stroke-width="11"/>
+    <!-- Side ear metallic gradient -->
+    <linearGradient id="earGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
 
-  <!-- Eyes -->
-  <circle cx="96" cy="138" r="14" fill="none" stroke="#38bdf8" stroke-width="10"/>
-  <circle cx="160" cy="138" r="14" fill="none" stroke="#38bdf8" stroke-width="10"/>
+    <!-- Dark glass visor -->
+    <linearGradient id="visorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
 
-  <!-- Segmented grille mouth -->
-  <rect x="82" y="172" width="92" height="26" rx="6" fill="none" stroke="#f8fafc" stroke-width="8"/>
-  <line x1="101" y1="172" x2="101" y2="198" stroke="#f8fafc" stroke-width="6"/>
-  <line x1="119" y1="172" x2="119" y2="198" stroke="#f8fafc" stroke-width="6"/>
-  <line x1="137" y1="172" x2="137" y2="198" stroke="#f8fafc" stroke-width="6"/>
-  <line x1="155" y1="172" x2="155" y2="198" stroke="#f8fafc" stroke-width="6"/>
+    <!-- Glowing cyan eye gradient -->
+    <radialGradient id="eyeGlow" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </radialGradient>
+
+    <!-- Glowing antenna orb -->
+    <radialGradient id="orbGrad" cx="38%" cy="32%" r="60%">
+      <stop offset="0%" stop-color="#f0f9ff"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0369a1"/>
+    </radialGradient>
+
+    <!-- Subtle drop shadow for head -->
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#020617" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Outer rounded badge -->
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="url(#bgGrad)" stroke="#60a5fa" stroke-width="5"/>
+  <!-- Subtle inner rim -->
+  <rect x="18" y="18" width="220" height="220" rx="45" fill="none" stroke="#93c5fd" stroke-opacity="0.25" stroke-width="2"/>
+
+  <!-- Subtle circuit trace accents in background -->
+  <g stroke="#38bdf8" stroke-opacity="0.18" stroke-width="2.5" fill="none" stroke-linecap="round">
+    <path d="M 32 62 H 58 L 70 74"/>
+    <circle cx="32" cy="62" r="3" fill="#38bdf8" fill-opacity="0.28"/>
+    <path d="M 224 62 H 198 L 186 74"/>
+    <circle cx="224" cy="62" r="3" fill="#38bdf8" fill-opacity="0.28"/>
+    <path d="M 38 206 H 66"/>
+    <path d="M 190 206 H 218"/>
+  </g>
+
+  <!-- Antenna stem & base -->
+  <g filter="url(#softShadow)">
+    <rect x="122" y="54" width="12" height="26" rx="4" fill="#93c5fd" stroke="#1e3a8a" stroke-width="2.5"/>
+    <!-- Antenna glowing orb -->
+    <circle cx="128" cy="44" r="15" fill="url(#orbGrad)" stroke="#e0f2fe" stroke-width="3"/>
+    <circle cx="123" cy="39" r="4" fill="#ffffff" fill-opacity="0.85"/>
+    <!-- Antenna pedestal -->
+    <rect x="92" y="75" width="72" height="16" rx="6" fill="url(#earGrad)" stroke="#0f172a" stroke-width="3"/>
+    <line x1="102" y1="81" x2="154" y2="81" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Side ear pods (left & right) -->
+    <rect x="26" y="120" width="26" height="62" rx="9" fill="url(#earGrad)" stroke="#0f172a" stroke-width="4"/>
+    <line x1="34" y1="134" x2="34" y2="168" stroke="#e0f2fe" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round"/>
+    <rect x="44" y="138" width="8" height="26" rx="2" fill="#0f172a"/>
+
+    <rect x="204" y="120" width="26" height="62" rx="9" fill="url(#earGrad)" stroke="#0f172a" stroke-width="4"/>
+    <line x1="222" y1="134" x2="222" y2="168" stroke="#e0f2fe" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round"/>
+    <rect x="204" y="138" width="8" height="26" rx="2" fill="#0f172a"/>
+
+    <!-- Main metallic-blue robot head -->
+    <rect x="48" y="88" width="160" height="132" rx="24" fill="url(#headGrad)" stroke="#0f172a" stroke-width="5"/>
+    <!-- Top specular bevel -->
+    <rect x="54" y="93" width="148" height="22" rx="14" fill="url(#bevelGrad)"/>
+
+    <!-- Corner rivets -->
+    <g fill="#bfdbfe" stroke="#1e3a8a" stroke-width="1.5">
+      <circle cx="62" cy="102" r="3.5"/>
+      <circle cx="194" cy="102" r="3.5"/>
+      <circle cx="62" cy="206" r="3.5"/>
+      <circle cx="194" cy="206" r="3.5"/>
+    </g>
+
+    <!-- Dark glass eye visor -->
+    <rect x="66" y="110" width="124" height="54" rx="14" fill="url(#visorGrad)" stroke="#93c5fd" stroke-width="3"/>
+    <!-- Visor diagonal reflection -->
+    <path d="M 76 114 H 104 L 84 160 H 72 Z" fill="#ffffff" fill-opacity="0.08"/>
+
+    <!-- Left glowing eye -->
+    <circle cx="98" cy="137" r="15" fill="url(#eyeGlow)" stroke="#e0f2fe" stroke-width="2.5"/>
+    <circle cx="98" cy="137" r="6" fill="#0c4a6e"/>
+    <circle cx="93" cy="132" r="4" fill="#ffffff"/>
+
+    <!-- Right glowing eye -->
+    <circle cx="158" cy="137" r="15" fill="url(#eyeGlow)" stroke="#e0f2fe" stroke-width="2.5"/>
+    <circle cx="158" cy="137" r="6" fill="#0c4a6e"/>
+    <circle cx="153" cy="132" r="4" fill="#ffffff"/>
+
+    <!-- Detailed segmented grille mouth -->
+    <rect x="76" y="176" width="104" height="28" rx="8" fill="#0b1220" stroke="#93c5fd" stroke-width="3"/>
+    <g fill="#38bdf8">
+      <rect x="84" y="182" width="13" height="16" rx="3" fill-opacity="0.9"/>
+      <rect x="102" y="182" width="13" height="16" rx="3" fill-opacity="0.95"/>
+      <rect x="121.5" y="182" width="13" height="16" rx="3" fill="#7dd3fc"/>
+      <rect x="141" y="182" width="13" height="16" rx="3" fill-opacity="0.95"/>
+      <rect x="159" y="182" width="13" height="16" rx="3" fill-opacity="0.9"/>
+    </g>
+  </g>
 </svg>
