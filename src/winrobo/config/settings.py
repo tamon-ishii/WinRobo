@@ -38,6 +38,7 @@ class AppSettings:
     start_minimized: bool = False
     default_concurrency_policy: str = "queue"  # "queue" | "skip"
     default_timeout_seconds: float = 5.0
+    theme_config: dict[str, Any] = field(default_factory=dict)
     vision: VisionSettings = field(default_factory=VisionSettings)
 
     def resolved_models_dir(self, base_dir: Path | None = None) -> Path:

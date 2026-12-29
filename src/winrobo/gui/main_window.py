@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QAction, QCloseEvent, QFont
+from PySide6.QtCore import QSize, Signal
+from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
-from pyside6_dark_theme import apply_dark_theme, apply_theme, derive_dark_colors, list_theme_presets
+from pyside6_dark_theme import (
+    SvgPictogramIcon,
+    ThemeManager as DarkThemeManager,
+    apply_dark_theme,
+    apply_theme,
+    derive_dark_colors,
+    list_theme_presets,
+    open_color_settings_dialog,
+)
 
 from winrobo.cli import get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
@@ -22,6 +30,15 @@ from winrobo.gui.views.scripts_view import ScriptsView
 from winrobo.gui.views.settings_view import SettingsView
 from winrobo.scheduler.engine import SchedulerEngine
 from winrobo.scheduler.store import RunHistoryRecord, WorkspaceStore
+
+_TAB_ICONS_DIR = Path(__file__).resolve().parent.parent / "assets" / "icons"
+
+
+def _load_tab_icon(filename: str) -> QIcon:
+    path = _TAB_ICONS_DIR / filename
+    if path.is_file():
+        return SvgPictogramIcon(str(path))
+    return QIcon()
 
 
 def _winrobo_theme_applier(mode: ThemeMode) -> None:
@@ -79,6 +96,16 @@ class WinRoboMainWindow(BaseMainWindow):
         self.setWindowIcon(build_tray_icon())
         self.resize(1040, 700)
 
+        # Initialize pyside6-dark-theme ThemeManager (restores custom theme_config if saved)
+        app = QApplication.instance()
+        self.dark_theme_manager: DarkThemeManager | None = None
+        if isinstance(app, QApplication):
+            self.dark_theme_manager = DarkThemeManager(
+                app,
+                config_dict=self.app_settings.theme_config or None,
+                apply_immediately=bool(self.app_settings.theme_config),
+            )
+
         # Scheduler engine (bridge background thread callbacks to Qt signals)
         self.scheduler = SchedulerEngine(
             self.workspace,
@@ -87,8 +114,9 @@ class WinRoboMainWindow(BaseMainWindow):
             on_history=self.scheduler_history_signal.emit,
         )
 
-        # Central tabs
+        # Central tabs with theme-adaptive SVG pictogram icons
         self.tabs = QTabWidget(self)
+        self.tabs.setIconSize(QSize(18, 18))
         self.setCentralWidget(self.tabs)
 
         self.scripts_view = ScriptsView(self.workspace, entry_script=entry_script, parent=self)
@@ -98,12 +126,12 @@ class WinRoboMainWindow(BaseMainWindow):
         self.logs_view = LogsView(self.workspace, parent=self)
         self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
 
-        self.tabs.addTab(self.scripts_view, "スクリプト")
-        self.tabs.addTab(self.recorder_view, "操作録画")
-        self.tabs.addTab(self.ai_view, "外部 AI 連携")
-        self.tabs.addTab(self.schedule_view, "スケジュール")
-        self.tabs.addTab(self.logs_view, "実行ログ")
-        self.tabs.addTab(self.settings_view, "設定")
+        self.tabs.addTab(self.scripts_view, _load_tab_icon("tab_scripts.svg"), "スクリプト")
+        self.tabs.addTab(self.recorder_view, _load_tab_icon("tab_recorder.svg"), "操作録画")
+        self.tabs.addTab(self.ai_view, _load_tab_icon("tab_ai.svg"), "外部 AI 連携")
+        self.tabs.addTab(self.schedule_view, _load_tab_icon("tab_schedule.svg"), "スケジュール")
+        self.tabs.addTab(self.logs_view, _load_tab_icon("tab_logs.svg"), "実行ログ")
+        self.tabs.addTab(self.settings_view, _load_tab_icon("tab_settings.svg"), "設定")
 
         # Wire inter-view signals
         self.scripts_view.log_emitted.connect(self.logs_view.append_log)
@@ -111,6 +139,7 @@ class WinRoboMainWindow(BaseMainWindow):
         self.recorder_view.script_ready.connect(self._on_external_script_ready)
         self.ai_view.script_ready.connect(self._on_external_script_ready)
         self.settings_view.settings_saved.connect(self._on_settings_saved)
+        self.settings_view.theme_dialog_requested.connect(self.open_theme_settings_dialog)
         self.scheduler_log_signal.connect(self.logs_view.append_log)
         self.scheduler_history_signal.connect(self._on_scheduler_history)
         self.emergency_stop_signal.connect(self._on_emergency_stop)
@@ -131,6 +160,9 @@ class WinRoboMainWindow(BaseMainWindow):
         file_menu.addAction(act_quit)
 
         view_menu = self.menuBar().addMenu("表示(&V)")
+        act_theme_dialog = QAction("テーマ＆カラー設定...", self)
+        act_theme_dialog.triggered.connect(self.open_theme_settings_dialog)
+        view_menu.addAction(act_theme_dialog)
         self.attach_theme_menu(view_menu)
         self.attach_layout_menu(view_menu)
 
@@ -184,6 +216,23 @@ class WinRoboMainWindow(BaseMainWindow):
         self.show_and_raise()
         self.tabs.setCurrentWidget(self.recorder_view)
         self.recorder_view.start_recording()
+
+    def open_theme_settings_dialog(self) -> dict | None:
+        app = QApplication.instance()
+        target = self.dark_theme_manager if self.dark_theme_manager is not None else app
+        if target is None:
+            return None
+        updated = open_color_settings_dialog(
+            target,
+            self,
+            title="WinRobo - テーマ＆カラー設定",
+            show_app_icon_option=False,
+        )
+        if updated is not None:
+            self.app_settings.theme_config = dict(updated)
+            self.settings_manager.save(self.app_settings)
+            self.logs_view.append_log("[theme] テーマ＆カラー設定を更新・保存しました")
+        return updated
 
     def show_licenses_dialog(self) -> None:
         dlg = QDialog(self)

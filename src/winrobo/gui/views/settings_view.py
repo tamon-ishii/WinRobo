@@ -44,6 +44,7 @@ class ModelDownloadWorker(QThread):
 
 class SettingsView(QWidget):
     settings_saved = Signal(object)
+    theme_dialog_requested = Signal()
 
     def __init__(
         self,
@@ -102,6 +103,9 @@ class SettingsView(QWidget):
         gen_form.addRow(self.chk_offline)
         gen_form.addRow(self.chk_tray_close)
         gen_form.addRow(self.chk_startup)
+        self.btn_theme_dialog = QPushButton("テーマ＆カラー設定ダイアログを開く...", gen_box)
+        self.btn_theme_dialog.clicked.connect(self.theme_dialog_requested.emit)
+        gen_form.addRow("外観・テーマ:", self.btn_theme_dialog)
         layout.addWidget(gen_box)
 
         btn_row = QHBoxLayout()
