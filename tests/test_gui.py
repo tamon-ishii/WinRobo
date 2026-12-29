@@ -71,6 +71,13 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
         assert win.scheduler.is_paused is True
         win.toggle_scheduler_pause()
         assert win.scheduler.is_paused is False
+
+        # Theme switching (Dark -> Light -> Dark) must not crash
+        from pyside6_base_main_window import ThemeMode
+
+        win.set_theme(ThemeMode.LIGHT)
+        win.set_theme(ThemeMode.DARK)
+        win.set_theme(ThemeMode.SYSTEM)
     finally:
         win._force_quit = True
         win.scheduler.stop()

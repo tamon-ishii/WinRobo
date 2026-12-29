@@ -8,7 +8,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction, QCloseEvent, QFont
 from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
-from pyside6_dark_theme import apply_dark_theme, apply_theme
+from pyside6_dark_theme import apply_dark_theme, apply_theme, derive_dark_colors, list_theme_presets
 
 from winrobo.cli import get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
@@ -29,7 +29,22 @@ def _winrobo_theme_applier(mode: ThemeMode) -> None:
     if app is None:
         return
     if mode == ThemeMode.LIGHT:
-        apply_theme(app, "light")
+        light_presets = list_theme_presets(appearance="light")
+        if light_presets:
+            cfg = light_presets[0].config
+            colors = derive_dark_colors(
+                key_color=cfg.key_color,
+                background_color=cfg.background_color,
+                text_color=cfg.text_color,
+                selection_color=cfg.selection_color,
+            )
+        else:
+            colors = derive_dark_colors(
+                key_color="#2563EB",
+                background_color="#F8FAFC",
+                text_color="#0F172A",
+            )
+        apply_theme(app, colors=colors)
     else:
         apply_dark_theme(app)
 
