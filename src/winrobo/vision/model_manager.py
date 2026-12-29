@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
-from typing import Callable
+import shutil
+from typing import Callable, Literal
+import zipfile
 
 import onnxruntime as ort
 
@@ -188,3 +190,62 @@ class OnnxModelManager:
             ],
         )
         return self.ensure_icon_caption_dir()
+
+    def import_local_models(
+        self,
+        source: Path,
+        *,
+        target_slot: Literal["auto", "icon_detect", "icon_caption"] = "auto",
+    ) -> list[Path]:
+        """Offline import of ONNX models from a local folder, .onnx file, or .zip archive."""
+        src = Path(source)
+        if not src.exists():
+            raise FileNotFoundError(f"Model source not found: {src}")
+
+        imported: list[Path] = []
+        if src.is_file() and src.suffix.lower() == ".zip":
+            dest_root = (
+                self.models_dir
+                if target_slot == "auto"
+                else (self.icon_detect_dir if target_slot == "icon_detect" else self.icon_caption_dir)
+            )
+            dest_root.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(src) as zf:
+                for member in zf.namelist():
+                    if member.endswith("/"):
+                        continue
+                    out = dest_root / member
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_bytes(zf.read(member))
+                    imported.append(out)
+            return imported
+
+        if src.is_file() and src.suffix.lower() == ".onnx":
+            self.icon_detect_dir.mkdir(parents=True, exist_ok=True)
+            dest = self.icon_detect_dir / src.name
+            shutil.copy2(src, dest)
+            return [dest]
+
+        if src.is_dir():
+            if target_slot == "auto":
+                if (src / "icon_detect").is_dir() or (src / "icon_caption").is_dir():
+                    dest_root = self.models_dir
+                elif (src / "tokenizer.json").is_file():
+                    dest_root = self.icon_caption_dir
+                else:
+                    dest_root = self.icon_detect_dir
+            elif target_slot == "icon_detect":
+                dest_root = self.icon_detect_dir
+            else:
+                dest_root = self.icon_caption_dir
+
+            for item in src.rglob("*"):
+                if item.is_file():
+                    rel = item.relative_to(src)
+                    dest = dest_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item, dest)
+                    imported.append(dest)
+            return imported
+
+        raise ValueError(f"Unsupported model import source: {src}")

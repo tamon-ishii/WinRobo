@@ -16,6 +16,7 @@ class CoalescedAction:
     coords: tuple[int, int] | None = None
     text: str = ""
     key: str = ""
+    mode: str = "auto"
 
 
 def coalesce_events(events: Sequence[RecordedEvent]) -> list[CoalescedAction]:
@@ -53,7 +54,8 @@ def coalesce_events(events: Sequence[RecordedEvent]) -> list[CoalescedAction]:
                     and abs(nxt.abs_y - ev.abs_y) <= 4
                 ):
                     is_double = True
-            target = ev.element_name or None
+            target = ev.element_name or ev.vision_label or None
+            mode = "vision" if (not ev.element_name and ev.vision_label) else "auto"
             coords = (ev.abs_x, ev.abs_y)
             actions.append(
                 CoalescedAction(
@@ -61,18 +63,22 @@ def coalesce_events(events: Sequence[RecordedEvent]) -> list[CoalescedAction]:
                     window_title=ev.window_title,
                     target=target,
                     coords=coords,
+                    mode=mode,
                 )
             )
             i += 2 if is_double else 1
             continue
 
         if ev.kind == "right_click":
+            target = ev.element_name or ev.vision_label or None
+            mode = "vision" if (not ev.element_name and ev.vision_label) else "auto"
             actions.append(
                 CoalescedAction(
                     kind="right_click",
                     window_title=ev.window_title,
-                    target=ev.element_name or None,
+                    target=target,
                     coords=(ev.abs_x, ev.abs_y),
+                    mode=mode,
                 )
             )
             i += 1

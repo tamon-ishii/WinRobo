@@ -74,6 +74,10 @@ def sleep(seconds: float) -> None:
     get_default_robot().sleep(seconds)
 
 
+def retry(fn: Any, *, attempts: int = 3, delay: float = 0.5) -> Any:
+    return get_default_robot().retry(fn, attempts=attempts, delay=delay)
+
+
 def list_windows() -> list[dict[str, Any]]:
     return get_default_robot().list_windows()
 
@@ -124,6 +128,7 @@ __all__ = [
     "launch",
     "list_windows",
     "press",
+    "retry",
     "right_click",
     "set_default_robot",
     "sleep",

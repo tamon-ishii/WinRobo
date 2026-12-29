@@ -35,7 +35,10 @@ def generate_winrobo_script(events: Sequence[RecordedEvent]) -> str:
         prefix = "win" if current_window else "wr"
         if act.kind in ("click", "double_click", "right_click"):
             if act.target:
-                lines.append(f"{prefix}.{act.kind}({act.target!r})")
+                if act.mode == "vision":
+                    lines.append(f"{prefix}.{act.kind}({act.target!r}, mode='vision')")
+                else:
+                    lines.append(f"{prefix}.{act.kind}({act.target!r})")
             elif act.coords is not None:
                 lines.append(f"{prefix}.{act.kind}({act.coords!r})")
         elif act.kind == "type_text":

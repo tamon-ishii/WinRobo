@@ -24,6 +24,18 @@ def test_extracted_nuitka_exe_runs_hard_hybrid_and_save_dialog_scenarios(tmp_pat
     exe_path = extract_dir / "WinRobo-0.1.0-win64" / "WinRobo.exe"
     assert exe_path.is_file(), f"Missing WinRobo.exe in {extract_dir}"
 
+    # 0. Verify AI manual & JSON CLI work directly from the compiled WinRobo.exe
+    manual_res = subprocess.run(
+        [str(exe_path), "--ai-manual", "--json"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+    )
+    assert manual_res.returncode == 0, f"--ai-manual failed: {manual_res.stderr}"
+    manual_data = json.loads(manual_res.stdout)
+    assert "WinRobo AI スクリプト実装マニュアル" in manual_data["manual"]
+
     # 1. Run hard hybrid scenario (Native UIA + ONNX OCR dynamic OTP + Canvas Drag-and-Drop + Multi-Window)
     #    directly through the compiled WinRobo.exe --run-script (exec() inside Nuitka EXE!)
     report_path = tmp_path / "exe_hard_report.json"

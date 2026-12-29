@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -17,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from winrobo.config.settings import AppSettings, SettingsManager
+from winrobo.config.startup import is_startup_enabled, set_startup_enabled
 from winrobo.vision.model_manager import OnnxModelManager
 
 
@@ -84,10 +88,13 @@ class SettingsView(QWidget):
         self.model_status_label = QLabel("", vis_box)
 
         dl_row = QHBoxLayout()
+        self.btn_import_local = QPushButton("オフライン ONNX モデルを取込 (Zip/フォルダ)", vis_box)
         self.btn_download = QPushButton("ONNX モデルをダウンロード", vis_box)
         self.btn_refresh_models = QPushButton("状態確認", vis_box)
+        self.btn_import_local.clicked.connect(self.import_local_models_dialog)
         self.btn_download.clicked.connect(self.download_models)
         self.btn_refresh_models.clicked.connect(self.refresh_model_status)
+        dl_row.addWidget(self.btn_import_local)
         dl_row.addWidget(self.btn_download)
         dl_row.addWidget(self.btn_refresh_models)
         dl_row.addStretch(1)
@@ -107,8 +114,10 @@ class SettingsView(QWidget):
         )
         self.chk_offline.toggled.connect(self._on_offline_toggled)
         self.chk_tray_close = QCheckBox("ウィンドウを閉じる (×) 時にタスクトレイへ格納する", gen_box)
+        self.chk_startup = QCheckBox("Windows ログイン時にトレイ最小化で自動起動する", gen_box)
         gen_form.addRow(self.chk_offline)
         gen_form.addRow(self.chk_tray_close)
+        gen_form.addRow(self.chk_startup)
         layout.addWidget(gen_box)
 
         btn_row = QHBoxLayout()
@@ -135,6 +144,7 @@ class SettingsView(QWidget):
         self.chk_lazy_caption.setChecked(s.vision.lazy_captioning)
         self.chk_offline.setChecked(s.offline_mode)
         self.chk_tray_close.setChecked(s.minimize_to_tray_on_close)
+        self.chk_startup.setChecked(is_startup_enabled())
         self._on_offline_toggled(s.offline_mode)
         self.refresh_model_status()
 
@@ -160,12 +170,32 @@ class SettingsView(QWidget):
         self.settings.offline_mode = self.chk_offline.isChecked()
         self.settings.llm.offline_mode = self.settings.offline_mode
         self.settings.minimize_to_tray_on_close = self.chk_tray_close.isChecked()
+        try:
+            set_startup_enabled(self.chk_startup.isChecked(), minimized=True)
+        except Exception:
+            pass
 
         self.settings_manager.save(self.settings)
         self.status_label.setText("設定を保存しました")
         self.refresh_model_status()
         self.settings_saved.emit(self.settings)
         return self.settings
+
+    def import_local_models_dialog(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "ONNX モデル (.zip / .onnx) を選択", "", "ONNX/Zip (*.zip *.onnx);;All Files (*)"
+        )
+        if not path:
+            return
+        mgr = OnnxModelManager(
+            vision_settings=self.settings.vision, offline_mode=self.settings.offline_mode
+        )
+        try:
+            imported = mgr.import_local_models(Path(path))
+            self.status_label.setText(f"{len(imported)} 件のモデルファイルをオフライン取込しました")
+            self.refresh_model_status()
+        except Exception as exc:
+            self.status_label.setText(f"取込エラー: {exc}")
 
     def download_models(self) -> None:
         self.btn_download.setEnabled(False)

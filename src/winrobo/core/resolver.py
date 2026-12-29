@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Literal
 
 from winrobo.core.errors import ElementNotFoundError, ExecutionCancelledError
 from winrobo.core.native_backend import NativeWindowRef, PywinautoBackend
+from winrobo.vision.debug_overlay import save_debug_capture
 from winrobo.vision.pipeline import OmniParserOnnxPipeline
 from winrobo.vision.screen_capture import CapturedScreen, capture_screen, capture_window
 
@@ -33,10 +35,16 @@ class HybridElementResolver:
         native_backend: PywinautoBackend | None = None,
         vision_pipeline: OmniParserOnnxPipeline | None = None,
         capture_fn: Callable[[NativeWindowRef | None], CapturedScreen] | None = None,
+        *,
+        save_debug_on_failure: bool = True,
+        debug_dir: Path | None = None,
     ) -> None:
         self.native_backend = native_backend or PywinautoBackend()
         self.vision_pipeline = vision_pipeline or OmniParserOnnxPipeline()
         self._capture_fn = capture_fn or self._default_capture
+        self.save_debug_on_failure = save_debug_on_failure
+        self.debug_dir = debug_dir
+        self.last_debug_capture: Path | None = None
 
     @staticmethod
     def _default_capture(window: NativeWindowRef | None) -> CapturedScreen:
@@ -83,11 +91,19 @@ class HybridElementResolver:
                     )
 
             # 2. Local ONNX OmniParser fallback (when mode is "auto" or "vision")
+            last_shot: CapturedScreen | None = None
+            last_elements = []
             if mode in ("auto", "vision"):
-                shot = self._capture_fn(window)
-                visual = self.vision_pipeline.find_element(
-                    shot.image, label, offset=shot.offset
-                )
+                last_shot = self._capture_fn(window)
+                if hasattr(self.vision_pipeline, "parse"):
+                    last_elements = self.vision_pipeline.parse(
+                        last_shot.image, offset=last_shot.offset, query=label
+                    )
+                    visual = self.vision_pipeline.select_best(last_elements, label)
+                else:
+                    visual = self.vision_pipeline.find_element(
+                        last_shot.image, label, offset=last_shot.offset
+                    )
                 if visual is not None:
                     return ResolvedElement(
                         label=visual.label,
@@ -100,7 +116,21 @@ class HybridElementResolver:
                     )
 
             if time.monotonic() >= deadline:
+                debug_note = ""
+                if self.save_debug_on_failure and last_shot is not None:
+                    try:
+                        saved = save_debug_capture(
+                            last_shot.image,
+                            last_elements,
+                            offset=last_shot.offset,
+                            query=label,
+                            output_dir=self.debug_dir,
+                        )
+                        self.last_debug_capture = saved
+                        debug_note = f" [debug overlay saved: {saved}]"
+                    except Exception:
+                        pass
                 raise ElementNotFoundError(
-                    f"Element {label!r} not found (mode={mode}, timeout={timeout}s)"
+                    f"Element {label!r} not found (mode={mode}, timeout={timeout}s){debug_note}"
                 )
             time.sleep(min(poll_interval, max(0.01, deadline - time.monotonic())))

@@ -23,6 +23,26 @@ class RecordedEvent:
     rel_x: int = 0
     rel_y: int = 0
     key: str = ""
+    vision_label: str = ""
+
+
+_MODIFIER_ALIASES: dict[str, str] = {
+    "ctrl": "ctrl",
+    "ctrl_l": "ctrl",
+    "ctrl_r": "ctrl",
+    "control": "ctrl",
+    "alt": "alt",
+    "alt_l": "alt",
+    "alt_r": "alt",
+    "alt_gr": "alt",
+    "shift": "shift",
+    "shift_l": "shift",
+    "shift_r": "shift",
+    "cmd": "win",
+    "cmd_l": "win",
+    "cmd_r": "win",
+    "win": "win",
+}
 
 
 class ActionRecorder:
@@ -44,6 +64,7 @@ class ActionRecorder:
         self._lock = threading.Lock()
         self._recording = False
         self._paused = False
+        self._active_modifiers: set[str] = set()
         self._mouse_listener: Any = None
         self._key_listener: Any = None
 
@@ -88,6 +109,7 @@ class ActionRecorder:
             abs_y=snap.abs_y,
             rel_x=snap.rel_x,
             rel_y=snap.rel_y,
+            vision_label=snap.vision_label,
         )
         with self._lock:
             self._events.append(ev)
@@ -95,15 +117,39 @@ class ActionRecorder:
             self._on_event(ev)
         return ev
 
-    def record_key_press(self, *, char: str | None = None, key_name: str | None = None) -> RecordedEvent | None:
+    def record_key_press(
+        self,
+        *,
+        char: str | None = None,
+        key_name: str | None = None,
+        modifiers: set[str] | None = None,
+    ) -> RecordedEvent | None:
         if not self._recording or self._paused:
             return None
-        if char and char.isprintable():
+        mods = set(modifiers) if modifiers is not None else set(self._active_modifiers)
+
+        # Decode Win32 Ctrl+A..Z control characters (0x01..0x1A) back to 'a'..'z'
+        if char and len(char) == 1 and 1 <= ord(char) <= 26 and "ctrl" in mods:
+            key_name = chr(ord("a") + ord(char) - 1)
+            char = None
+
+        non_shift_mods = [m for m in ("ctrl", "alt", "win") if m in mods]
+        if non_shift_mods:
+            base = (key_name or (char.lower() if char else "")).strip().lower()
+            if not base or base in _MODIFIER_ALIASES:
+                return None
+            ordered = non_shift_mods + (["shift"] if "shift" in mods else []) + [base]
+            ev = RecordedEvent(kind="key", timestamp=time.monotonic(), key="+".join(ordered))
+        elif char and char.isprintable():
             ev = RecordedEvent(kind="char", timestamp=time.monotonic(), key=char)
         elif key_name:
-            ev = RecordedEvent(kind="key", timestamp=time.monotonic(), key=key_name.lower())
+            k = key_name.lower()
+            if k in _MODIFIER_ALIASES:
+                return None
+            ev = RecordedEvent(kind="key", timestamp=time.monotonic(), key=k)
         else:
             return None
+
         with self._lock:
             self._events.append(ev)
         if self._on_event:
@@ -126,6 +172,11 @@ class ActionRecorder:
             self.record_mouse_click(x, y, button=btn)
 
         def _on_press(key: Any) -> None:
+            raw_name = getattr(key, "name", "")
+            mod = _MODIFIER_ALIASES.get(raw_name.lower())
+            if mod:
+                self._active_modifiers.add(mod)
+                return
             try:
                 ch = key.char
                 if ch:
@@ -133,13 +184,18 @@ class ActionRecorder:
                     return
             except AttributeError:
                 pass
-            name = getattr(key, "name", str(key)).replace("Key.", "")
-            if name in ("shift", "shift_l", "shift_r", "ctrl_l", "ctrl_r", "alt_l", "alt_r"):
-                return
+            name = (raw_name or str(key)).replace("Key.", "").lower()
             self.record_key_press(key_name=name)
 
+        def _on_release(key: Any) -> None:
+            raw_name = getattr(key, "name", "")
+            mod = _MODIFIER_ALIASES.get(raw_name.lower())
+            if mod:
+                self._active_modifiers.discard(mod)
+
+        self._active_modifiers.clear()
         self._mouse_listener = mouse.Listener(on_click=_on_click)
-        self._key_listener = keyboard.Listener(on_press=_on_press)
+        self._key_listener = keyboard.Listener(on_press=_on_press, on_release=_on_release)
         self._mouse_listener.start()
         self._key_listener.start()
 

@@ -34,3 +34,18 @@ uv sync --python 3.12
 # ローカル ONNX モデルも同梱する場合:
 .\.venv\Scripts\python.exe scripts/build_dist.py --bundle-models
 ```
+
+## AI エージェント向け CLI 連携（マニュアル取得・実行・結果確認）
+
+`WinRobo.exe`（開発時は `python main.py`）は AI がそのままスクリプト作成・検証・実行できる CLI を備えています。
+
+```powershell
+WinRobo.exe --ai-manual                         # AI 用スクリプト実装マニュアルを出力
+WinRobo.exe --export-ai-manual .\manual.md      # マニュアルを Markdown 出力
+WinRobo.exe --list-windows --json               # 開いているウィンドウ一覧を JSON 取得
+WinRobo.exe --inspect-screen --json             # ローカル ONNX OCR/視覚認識で画面要素を取得
+WinRobo.exe --check-script .\task.py --json     # 実行せずに構文チェック
+WinRobo.exe --run-script .\task.py --json       # スクリプトを実行し結果・ステップ履歴を JSON 取得
+WinRobo.exe --run-code "print('ok')" --json     # ワンライナー実行
+```
+

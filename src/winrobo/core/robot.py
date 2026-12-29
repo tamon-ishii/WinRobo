@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from winrobo.core.errors import ElementNotFoundError, ExecutionCancelledError
+from winrobo.core.failsafe import is_cursor_in_failsafe_corner
 from winrobo.core.input_driver import InputDriver
 from winrobo.core.native_backend import NativeWindowRef, PywinautoBackend
 from winrobo.core.resolver import DetectionMode, HybridElementResolver, ResolvedElement
@@ -62,9 +63,31 @@ class Window:
         mode: DetectionMode = "auto",
         timeout: float = 5.0,
         control_type: str | None = None,
+        retries: int = 1,
+        verify_appear: str | None = None,
+        verify_gone: str | None = None,
     ) -> ResolvedElement | None:
-        return self._robot._perform_pointer(
-            self._ref, "click", target, mode=mode, timeout=timeout, control_type=control_type
+        attempts = max(1, int(retries))
+        last_res: ResolvedElement | None = None
+        for attempt in range(1, attempts + 1):
+            last_res = self._robot._perform_pointer(
+                self._ref, "click", target, mode=mode, timeout=timeout, control_type=control_type
+            )
+            if verify_appear is None and verify_gone is None:
+                return last_res
+            ok = True
+            if verify_appear is not None and not self.exists(verify_appear, timeout=1.5):
+                ok = False
+            if verify_gone is not None and self.exists(verify_gone, timeout=0.5):
+                ok = False
+            if ok:
+                return last_res
+            if attempt < attempts:
+                self.focus()
+                self._robot.sleep(0.25)
+        raise ElementNotFoundError(
+            f"Click on {target!r} did not satisfy post-condition "
+            f"(verify_appear={verify_appear!r}, verify_gone={verify_gone!r}) after {attempts} attempts"
         )
 
     def double_click(
@@ -442,6 +465,7 @@ class Robot:
         input_driver: InputDriver | None = None,
         cancel_event: threading.Event | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
+        corner_failsafe: bool = False,
     ) -> None:
         self.native_backend = native_backend or PywinautoBackend()
         self.vision_pipeline = vision_pipeline or OmniParserOnnxPipeline()
@@ -452,6 +476,7 @@ class Robot:
         self.input_driver = input_driver or InputDriver()
         self._cancel_event = cancel_event or threading.Event()
         self._step_callback = step_callback
+        self.corner_failsafe = corner_failsafe
         self.steps: list[StepLog] = []
 
     def cancel(self) -> None:
@@ -461,11 +486,35 @@ class Robot:
         self._cancel_event.clear()
 
     def is_cancelled(self) -> bool:
+        if self.corner_failsafe and is_cursor_in_failsafe_corner():
+            self._cancel_event.set()
         return self._cancel_event.is_set()
 
     def _check_cancelled(self) -> None:
-        if self._cancel_event.is_set():
+        if self.is_cancelled():
             raise ExecutionCancelledError("Automation script execution cancelled")
+
+    def retry(
+        self,
+        fn: Callable[[], Any],
+        *,
+        attempts: int = 3,
+        delay: float = 0.5,
+    ) -> Any:
+        """Retry an automation step callable up to `attempts` times on WinRoboError."""
+        last_exc: Exception | None = None
+        for idx in range(1, max(1, attempts) + 1):
+            self._check_cancelled()
+            try:
+                return fn()
+            except ExecutionCancelledError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if idx < attempts:
+                    self.sleep(delay)
+        assert last_exc is not None
+        raise last_exc
 
     def _emit_step(
         self,

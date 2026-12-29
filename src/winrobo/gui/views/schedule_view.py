@@ -54,6 +54,8 @@ class ScheduleView(QWidget):
         self.trigger_type_combo = QComboBox(self)
         for t in self.scheduler.registry.available_types():
             self.trigger_type_combo.addItem(t)
+        self.trigger_type_combo.setCurrentText("time")
+        self.trigger_type_combo.currentTextChanged.connect(self._on_trigger_type_changed)
         form.addWidget(self.trigger_type_combo)
 
         self.kind_combo = QComboBox(self)
@@ -103,6 +105,24 @@ class ScheduleView(QWidget):
         btns.addStretch(1)
         layout.addLayout(btns)
 
+    def _on_trigger_type_changed(self, ttype: str) -> None:
+        is_time = ttype == "time"
+        self.kind_combo.setVisible(is_time)
+        if is_time:
+            self._on_kind_changed(self.kind_combo.currentText())
+        else:
+            self.interval_spin.setVisible(False)
+            self.spec_edit.setVisible(True)
+            if ttype == "window":
+                self.spec_edit.setText("")
+                self.spec_edit.setPlaceholderText("対象ウィンドウタイトル (部分一致)")
+            elif ttype == "file":
+                self.spec_edit.setText("")
+                self.spec_edit.setPlaceholderText("監視フォルダパス (例: C:/inbox|*.csv)")
+            elif ttype == "hotkey":
+                self.spec_edit.setText("<ctrl>+<alt>+1")
+                self.spec_edit.setPlaceholderText("例: <ctrl>+<alt>+1")
+
     def _on_kind_changed(self, kind: str) -> None:
         is_interval = kind == "interval"
         self.interval_spin.setVisible(is_interval)
@@ -141,20 +161,35 @@ class ScheduleView(QWidget):
         if not script_id:
             return None
         name = self.name_edit.text().strip() or f"Job-{uuid.uuid4().hex[:4]}"
-        kind = self.kind_combo.currentText()
-        if kind == "interval":
-            cfg = {"schedule_kind": "interval", "seconds": int(self.interval_spin.value())}
-        elif kind == "date":
-            cfg = {"schedule_kind": "date", "run_at": self.spec_edit.text().strip()}
+        ttype = self.trigger_type_combo.currentText() or "time"
+        if ttype == "time":
+            kind = self.kind_combo.currentText()
+            if kind == "interval":
+                cfg = {"schedule_kind": "interval", "seconds": int(self.interval_spin.value())}
+            elif kind == "date":
+                cfg = {"schedule_kind": "date", "run_at": self.spec_edit.text().strip()}
+            else:
+                cfg = {"schedule_kind": "cron", "cron": self.spec_edit.text().strip() or "0 9 * * *"}
+        elif ttype == "window":
+            cfg = {"title": self.spec_edit.text().strip()}
+        elif ttype == "file":
+            raw = self.spec_edit.text().strip()
+            if "|" in raw:
+                directory, pattern = raw.split("|", 1)
+            else:
+                directory, pattern = raw, "*"
+            cfg = {"directory": directory.strip(), "pattern": pattern.strip() or "*"}
+        elif ttype == "hotkey":
+            cfg = {"hotkey": self.spec_edit.text().strip() or "<ctrl>+<alt>+1"}
         else:
-            cfg = {"schedule_kind": "cron", "cron": self.spec_edit.text().strip() or "0 9 * * *"}
+            cfg = {"spec": self.spec_edit.text().strip()}
 
         job = JobRecord(
             id=uuid.uuid4().hex[:10],
             name=name,
             script_id=str(script_id),
             enabled=True,
-            trigger_type=self.trigger_type_combo.currentText() or "time",
+            trigger_type=ttype,
             trigger_config=cfg,
             concurrency_policy=self.policy_combo.currentText(),
         )

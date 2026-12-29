@@ -62,7 +62,7 @@ def build_nuitka_command(
     python_exe: str = sys.executable,
     entry_script: Path = ROOT_DIR / "main.py",
     output_dir: Path = ROOT_DIR / "build" / "nuitka",
-    console_mode: str = "disable",
+    console_mode: str = "attach",
 ) -> list[str]:
     cmd = [
         python_exe,
@@ -177,8 +177,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--console-mode",
         choices=("disable", "attach", "force"),
-        default="disable",
-        help="Nuitka Windows console mode",
+        default="attach",
+        help="Nuitka Windows console mode ('attach' hides console for GUI and outputs stdout for CLI)",
     )
     parser.add_argument("--skip-smoke-test", action="store_true", help="Skip post-build EXE test")
     args = parser.parse_args(argv)

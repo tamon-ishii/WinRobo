@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import re
 import subprocess
 import time
@@ -135,6 +136,30 @@ class PywinautoBackend:
     def focus(self, window: NativeWindowRef) -> None:
         try:
             window.wrapper.set_focus()
+            return
+        except Exception:
+            pass
+        # Stronger Win32 foreground fallback (handles Windows focus lock / minimized windows)
+        try:
+            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            hwnd = int(window.hwnd)
+            if hwnd:
+                # SW_RESTORE = 9
+                if user32.IsIconic(hwnd):
+                    user32.ShowWindow(hwnd, 9)
+                fg = user32.GetForegroundWindow()
+                cur_tid = kernel32.GetCurrentThreadId()
+                fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+                attached = False
+                if fg_tid and fg_tid != cur_tid:
+                    attached = bool(user32.AttachThreadInput(fg_tid, cur_tid, True))
+                try:
+                    user32.BringWindowToTop(hwnd)
+                    user32.SetForegroundWindow(hwnd)
+                finally:
+                    if attached:
+                        user32.AttachThreadInput(fg_tid, cur_tid, False)
         except Exception:
             try:
                 window.wrapper.restore()

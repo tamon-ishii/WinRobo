@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -21,7 +22,18 @@ from PySide6.QtWidgets import (
 )
 
 from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
+from winrobo.gui.highlighter import PythonSyntaxHighlighter
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
+
+WINROBO_SNIPPETS: list[tuple[str, str]] = [
+    ("ウィンドウ取得", 'win = wr.window("タイトル", timeout=10.0)\nwin.focus()\n'),
+    ("クリック (自動/視覚フォールバック)", 'win.click("ボタン名", mode="auto", timeout=5.0)\n'),
+    ("日本語ペースト入力", 'win.paste("テキスト", target="入力欄", clear=True)\n'),
+    ("画面 OCR テキスト抽出", 'token = win.read_text(r"\\d{4}", timeout=5.0)\n'),
+    ("ドラッグ＆ドロップ", 'win.drag("開始要素", "終了要素", duration=0.25)\n'),
+    ("名前を付けて保存 (重複回避)", 'dest = wr.unique_path("C:/exports", "report", ".txt")\nwin.save_file_dialog(dest)\n'),
+    ("リトライ実行", 'wr.retry(lambda: win.click("確定"), attempts=3, delay=0.5)\n'),
+]
 
 DEFAULT_SCRIPT_TEMPLATE = '''"""WinRobo automation script."""
 
@@ -125,7 +137,19 @@ class ScriptsView(QWidget):
         self.code_editor = QPlainTextEdit(right)
         self.code_editor.setFont(QFont("Consolas", 10))
         self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
+        self._highlighter = PythonSyntaxHighlighter(self.code_editor.document())
         right_layout.addWidget(self.code_editor, 1)
+
+        snippet_bar = QHBoxLayout()
+        snippet_bar.addWidget(QLabel("API スニペット:", right))
+        self.snippet_combo = QComboBox(right)
+        for label, snippet in WINROBO_SNIPPETS:
+            self.snippet_combo.addItem(label, snippet)
+        snippet_bar.addWidget(self.snippet_combo, 1)
+        self.btn_insert_snippet = QPushButton("挿入", right)
+        self.btn_insert_snippet.clicked.connect(self.insert_selected_snippet)
+        snippet_bar.addWidget(self.btn_insert_snippet)
+        right_layout.addLayout(snippet_bar)
 
         self.status_label = QLabel("待機中", right)
         right_layout.addWidget(self.status_label)
@@ -156,6 +180,11 @@ class ScriptsView(QWidget):
         self.name_edit.setText("NewScript")
         self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
         self.script_list.clearSelection()
+
+    def insert_selected_snippet(self) -> None:
+        snippet = self.snippet_combo.currentData()
+        if snippet:
+            self.code_editor.insertPlainText(str(snippet))
 
     def load_generated_script(self, name: str, code: str) -> ScriptRecord:
         rec = self.store.save_script(name, code)

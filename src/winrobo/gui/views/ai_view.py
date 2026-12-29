@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QHBoxLayout,
     QLabel,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from winrobo.ai.generator import AIScriptGenerator, GeneratedScriptResult
+from winrobo.cli import get_ai_manual_text
 from winrobo.config.settings import AppSettings
 from winrobo.core.native_backend import PywinautoBackend
 
@@ -62,7 +64,12 @@ class AIView(QWidget):
         layout = QVBoxLayout(self)
 
         self.provider_label = QLabel("", self)
-        layout.addWidget(self.provider_label)
+        top_row = QHBoxLayout()
+        top_row.addWidget(self.provider_label, 1)
+        self.btn_copy_manual = QPushButton("AI 用マニュアルをコピー", self)
+        self.btn_copy_manual.clicked.connect(self.copy_ai_manual_to_clipboard)
+        top_row.addWidget(self.btn_copy_manual)
+        layout.addLayout(top_row)
 
         layout.addWidget(QLabel("自動化したい操作を自然言語で指示してください:", self))
         self.prompt_input = QPlainTextEdit(self)
@@ -128,6 +135,10 @@ class AIView(QWidget):
     def _on_failed(self, err: str) -> None:
         self.btn_generate.setEnabled(True)
         self.validation_label.setText(f"エラー: {err}")
+
+    def copy_ai_manual_to_clipboard(self) -> None:
+        QApplication.clipboard().setText(get_ai_manual_text())
+        self.validation_label.setText("AI スクリプト実装マニュアルをクリップボードにコピーしました")
 
     def _apply_to_editor(self) -> None:
         code = self.code_preview.toPlainText().strip()

@@ -15,11 +15,58 @@ os.environ.setdefault("DO_NOT_TRACK", "1")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="WinRobo", description="WinRobo Windows Automation")
+    parser = argparse.ArgumentParser(
+        prog="WinRobo",
+        description="WinRobo Windows Automation (Tray GUI + AI-friendly CLI)",
+    )
     parser.add_argument(
         "--run-script",
         type=Path,
         help="Execute a Python automation script via embedded exec() runtime",
+    )
+    parser.add_argument(
+        "--run-code",
+        type=str,
+        default=None,
+        help="Execute inline Python automation code via embedded exec() runtime",
+    )
+    parser.add_argument(
+        "--check-script",
+        type=Path,
+        default=None,
+        help="Validate a Python automation script syntax without executing it",
+    )
+    parser.add_argument(
+        "--ai-manual",
+        action="store_true",
+        help="Print the bundled AI scripting manual to stdout",
+    )
+    parser.add_argument(
+        "--export-ai-manual",
+        type=Path,
+        default=None,
+        help="Export the bundled AI scripting manual to a markdown file",
+    )
+    parser.add_argument(
+        "--list-windows",
+        action="store_true",
+        help="List currently visible Windows titles and HWNDs",
+    )
+    parser.add_argument(
+        "--inspect-screen",
+        action="store_true",
+        help="Parse visible UI elements via local ONNX OmniParser/OCR",
+    )
+    parser.add_argument(
+        "--window",
+        type=str,
+        default=None,
+        help="Target window title for --inspect-screen",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output CLI results as structured JSON for AI agents",
     )
     parser.add_argument(
         "--minimized",
@@ -34,10 +81,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.run_script is not None:
-        from winrobo.core.runner import execute_script_file_cli
+    from winrobo.cli import run_cli_action
 
-        return execute_script_file_cli(args.run_script)
+    cli_rc = run_cli_action(args)
+    if cli_rc is not None:
+        return cli_rc
 
     from winrobo.gui.app import run_gui
 

@@ -18,6 +18,7 @@ class ElementSnapshot:
     abs_y: int
     rel_x: int
     rel_y: int
+    vision_label: str = ""
 
 
 def _get_root_window_at(x: int, y: int) -> tuple[int, str]:
@@ -36,7 +37,30 @@ def _get_root_window_at(x: int, y: int) -> tuple[int, str]:
     return (int(root), buf.value)
 
 
-def inspect_point(x: int, y: int) -> ElementSnapshot:
+def _ocr_label_around(x: int, y: int, half_w: int = 110, half_h: int = 36) -> str:
+    """Extract a local OCR label around (x, y) for non-UIA / Canvas clicks."""
+    try:
+        from winrobo.vision.ocr_engine import RapidOcrEngine
+        from winrobo.vision.screen_capture import capture_screen
+
+        left = max(0, int(x) - half_w)
+        top = max(0, int(y) - half_h)
+        shot = capture_screen((left, top, half_w * 2, half_h * 2))
+        boxes = RapidOcrEngine().recognize(shot.image)
+        if not boxes:
+            return ""
+        # Pick box closest to click center inside the crop
+        cx, cy = int(x) - left, int(y) - top
+        best = min(
+            boxes,
+            key=lambda b: (b.center[0] - cx) ** 2 + (b.center[1] - cy) ** 2,
+        )
+        return best.text.strip()
+    except Exception:
+        return ""
+
+
+def inspect_point(x: int, y: int, *, ocr_fallback: bool = True) -> ElementSnapshot:
     """Inspect the top-level window and UIA element under physical coordinates (x, y)."""
     hwnd, title = _get_root_window_at(x, y)
     rel_x, rel_y = int(x), int(y)
@@ -60,6 +84,10 @@ def inspect_point(x: int, y: int) -> ElementSnapshot:
     except Exception:
         pass
 
+    vision_label = ""
+    if not elem_name and ocr_fallback:
+        vision_label = _ocr_label_around(int(x), int(y))
+
     return ElementSnapshot(
         window_title=title,
         hwnd=hwnd,
@@ -69,4 +97,5 @@ def inspect_point(x: int, y: int) -> ElementSnapshot:
         abs_y=int(y),
         rel_x=rel_x,
         rel_y=rel_y,
+        vision_label=vision_label,
     )

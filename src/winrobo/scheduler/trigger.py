@@ -71,8 +71,14 @@ class TriggerRegistry:
 
 
 def create_default_trigger_registry() -> TriggerRegistry:
+    from winrobo.scheduler.triggers.file_trigger import FileTrigger
+    from winrobo.scheduler.triggers.hotkey_trigger import HotkeyTrigger
     from winrobo.scheduler.triggers.time_trigger import TimeTrigger
+    from winrobo.scheduler.triggers.window_trigger import WindowTrigger
 
     reg = TriggerRegistry()
     reg.register("time", TimeTrigger)
+    reg.register("window", WindowTrigger)
+    reg.register("file", FileTrigger)
+    reg.register("hotkey", HotkeyTrigger)
     return reg

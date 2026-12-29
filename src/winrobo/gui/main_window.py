@@ -11,6 +11,7 @@ from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
 from pyside6_dark_theme import apply_dark_theme, apply_theme
 
 from winrobo.config.settings import AppSettings, SettingsManager
+from winrobo.core.failsafe import GlobalEmergencyStop
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
 from winrobo.gui.views.ai_view import AIView
 from winrobo.gui.views.logs_view import LogsView
@@ -35,6 +36,7 @@ def _winrobo_theme_applier(mode: ThemeMode) -> None:
 class WinRoboMainWindow(BaseMainWindow):
     scheduler_log_signal = Signal(str)
     scheduler_history_signal = Signal(object)
+    emergency_stop_signal = Signal()
 
     def __init__(
         self,
@@ -95,6 +97,12 @@ class WinRoboMainWindow(BaseMainWindow):
         self.settings_view.settings_saved.connect(self._on_settings_saved)
         self.scheduler_log_signal.connect(self.logs_view.append_log)
         self.scheduler_history_signal.connect(self._on_scheduler_history)
+        self.emergency_stop_signal.connect(self._on_emergency_stop)
+
+        # Global emergency stop hotkey (Ctrl+Alt+Esc)
+        self.failsafe = GlobalEmergencyStop(self.emergency_stop_signal.emit)
+        if start_scheduler:
+            self.failsafe.start()
 
         # Menus leveraging BaseMainWindow
         file_menu = self.menuBar().addMenu("ファイル(&F)")
@@ -157,17 +165,24 @@ class WinRoboMainWindow(BaseMainWindow):
         self.tabs.setCurrentWidget(self.recorder_view)
         self.recorder_view.start_recording()
 
+    def _on_emergency_stop(self) -> None:
+        self.scripts_view.stop_execution()
+        self.scheduler.cancel_current()
+        self.logs_view.append_log("[failsafe] 緊急停止ホットキー (Ctrl+Alt+Esc) を検知し実行を中断しました")
+
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._force_quit and self.app_settings.minimize_to_tray_on_close:
             event.ignore()
             self.hide()
             return
+        self.failsafe.stop()
         self.scheduler.stop()
         self.tray.hide()
         super().closeEvent(event)
 
     def quit_application(self) -> None:
         self._force_quit = True
+        self.failsafe.stop()
         self.scripts_view.stop_execution()
         self.scheduler.stop()
         self.tray.hide()
