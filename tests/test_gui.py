@@ -73,10 +73,14 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
         win.toggle_scheduler_pause()
         assert win.scheduler.is_paused is False
 
-        # Theme switching (Dark -> Light -> Dark) must not crash
+        # Theme switching (Dark -> Light -> Dark) must not crash AND must recolor tab SVG icons
         from pyside6_base_main_window import ThemeMode
 
+        win.set_theme(ThemeMode.DARK)
+        dark_key = win.tabs.tabIcon(0).cacheKey()
         win.set_theme(ThemeMode.LIGHT)
+        light_key = win.tabs.tabIcon(0).cacheKey()
+        assert dark_key != light_key, "Tab SVG icon did not recolor on theme change"
         win.set_theme(ThemeMode.DARK)
         win.set_theme(ThemeMode.SYSTEM)
     finally:

@@ -126,12 +126,32 @@ class WinRoboMainWindow(BaseMainWindow):
         self.logs_view = LogsView(self.workspace, parent=self)
         self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
 
-        self.tabs.addTab(self.scripts_view, _load_tab_icon("tab_scripts.svg"), "スクリプト")
-        self.tabs.addTab(self.recorder_view, _load_tab_icon("tab_recorder.svg"), "操作録画")
-        self.tabs.addTab(self.ai_view, _load_tab_icon("tab_ai.svg"), "外部 AI 連携")
-        self.tabs.addTab(self.schedule_view, _load_tab_icon("tab_schedule.svg"), "スケジュール")
-        self.tabs.addTab(self.logs_view, _load_tab_icon("tab_logs.svg"), "実行ログ")
-        self.tabs.addTab(self.settings_view, _load_tab_icon("tab_settings.svg"), "設定")
+        self.tabs.addTab(self.scripts_view, "スクリプト")
+        self.tabs.addTab(self.recorder_view, "操作録画")
+        self.tabs.addTab(self.ai_view, "外部 AI 連携")
+        self.tabs.addTab(self.schedule_view, "スケジュール")
+        self.tabs.addTab(self.logs_view, "実行ログ")
+        self.tabs.addTab(self.settings_view, "設定")
+
+        # Keep strong references and bind each SvgPictogramIcon via bind_tab()
+        # so QTabWidget icons automatically recolor on theme changes
+        self._tab_icons: list[QIcon] = []
+        for page, icon_file in (
+            (self.scripts_view, "tab_scripts.svg"),
+            (self.recorder_view, "tab_recorder.svg"),
+            (self.ai_view, "tab_ai.svg"),
+            (self.schedule_view, "tab_schedule.svg"),
+            (self.logs_view, "tab_logs.svg"),
+            (self.settings_view, "tab_settings.svg"),
+        ):
+            icon = _load_tab_icon(icon_file)
+            self._tab_icons.append(icon)
+            if isinstance(icon, SvgPictogramIcon):
+                icon.bind_tab(self.tabs, page)
+            else:
+                idx = self.tabs.indexOf(page)
+                if idx >= 0:
+                    self.tabs.setTabIcon(idx, icon)
 
         # Wire inter-view signals
         self.scripts_view.log_emitted.connect(self.logs_view.append_log)
