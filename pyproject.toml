@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "winrobo"
+version = "0.1.0"
+description = "Windows GUI automation suite unifying pywinauto and local ONNX OmniParser with a tray-resident PySide6 GUI"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "PySide6>=6.7.0",
+    "pyside6-dark-theme @ git+https://github.com/tamon-ishii/pyside6-dark-theme.git",
+    "pyside6-base-main-window @ git+https://github.com/tamon-ishii/pyside6-base-main-window.git",
+    "pywinauto>=0.6.8",
+    "onnxruntime>=1.19.0",
+    "rapidocr-onnxruntime>=1.3.24",
+    "tokenizers>=0.20.0",
+    "huggingface-hub>=0.25.0",
+    "numpy>=1.26.0,<3.0.0",
+    "mss>=9.0.1",
+    "Pillow>=10.4.0",
+    "pynput>=1.7.7",
+    "httpx>=0.27.0",
+    "APScheduler>=3.10.4,<4.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "nuitka>=2.5.0",
+]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/winrobo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

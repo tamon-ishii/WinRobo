@@ -1,0 +1,177 @@
+"""Main window inheriting pyside6_base_main_window.BaseMainWindow with dark theme and tray."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtWidgets import QApplication, QTabWidget
+from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
+from pyside6_dark_theme import apply_dark_theme, apply_theme
+
+from winrobo.config.settings import AppSettings, SettingsManager
+from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
+from winrobo.gui.views.ai_view import AIView
+from winrobo.gui.views.logs_view import LogsView
+from winrobo.gui.views.recorder_view import RecorderView
+from winrobo.gui.views.schedule_view import ScheduleView
+from winrobo.gui.views.scripts_view import ScriptsView
+from winrobo.gui.views.settings_view import SettingsView
+from winrobo.scheduler.engine import SchedulerEngine
+from winrobo.scheduler.store import RunHistoryRecord, WorkspaceStore
+
+
+def _winrobo_theme_applier(mode: ThemeMode) -> None:
+    app = QApplication.instance()
+    if app is None:
+        return
+    if mode == ThemeMode.LIGHT:
+        apply_theme(app, "light")
+    else:
+        apply_dark_theme(app)
+
+
+class WinRoboMainWindow(BaseMainWindow):
+    scheduler_log_signal = Signal(str)
+    scheduler_history_signal = Signal(object)
+
+    def __init__(
+        self,
+        *,
+        data_dir: Path | None = None,
+        entry_script: Path | None = None,
+        start_scheduler: bool = True,
+    ) -> None:
+        self.workspace = WorkspaceStore(data_dir=data_dir)
+        self.settings_manager = SettingsManager(self.workspace.data_dir / "settings.json")
+        self.app_settings: AppSettings = self.settings_manager.load()
+        self._force_quit = False
+
+        super().__init__(
+            organization="WinRobo",
+            application="WinRobo",
+            storage=SettingsStorage.INI,
+            ini_path=self.workspace.data_dir / "window.ini",
+            theme_applier=_winrobo_theme_applier,
+            use_qt_color_scheme=False,
+        )
+
+        self.setWindowTitle("WinRobo - Windows 自動操作")
+        self.setWindowIcon(build_tray_icon())
+        self.resize(1040, 700)
+
+        # Scheduler engine (bridge background thread callbacks to Qt signals)
+        self.scheduler = SchedulerEngine(
+            self.workspace,
+            entry_script=entry_script,
+            on_log=self.scheduler_log_signal.emit,
+            on_history=self.scheduler_history_signal.emit,
+        )
+
+        # Central tabs
+        self.tabs = QTabWidget(self)
+        self.setCentralWidget(self.tabs)
+
+        self.scripts_view = ScriptsView(self.workspace, entry_script=entry_script, parent=self)
+        self.recorder_view = RecorderView(parent=self)
+        self.ai_view = AIView(self.app_settings, parent=self)
+        self.schedule_view = ScheduleView(self.workspace, self.scheduler, parent=self)
+        self.logs_view = LogsView(self.workspace, parent=self)
+        self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
+
+        self.tabs.addTab(self.scripts_view, "スクリプト")
+        self.tabs.addTab(self.recorder_view, "操作録画")
+        self.tabs.addTab(self.ai_view, "AI 生成")
+        self.tabs.addTab(self.schedule_view, "スケジュール")
+        self.tabs.addTab(self.logs_view, "実行ログ")
+        self.tabs.addTab(self.settings_view, "設定")
+
+        # Wire inter-view signals
+        self.scripts_view.log_emitted.connect(self.logs_view.append_log)
+        self.scripts_view.scripts_changed.connect(self.schedule_view.refresh)
+        self.recorder_view.script_ready.connect(self._on_external_script_ready)
+        self.ai_view.script_ready.connect(self._on_external_script_ready)
+        self.settings_view.settings_saved.connect(self._on_settings_saved)
+        self.scheduler_log_signal.connect(self.logs_view.append_log)
+        self.scheduler_history_signal.connect(self._on_scheduler_history)
+
+        # Menus leveraging BaseMainWindow
+        file_menu = self.menuBar().addMenu("ファイル(&F)")
+        act_hide = QAction("トレイに格納", self)
+        act_hide.triggered.connect(self.hide)
+        act_quit = QAction("終了(&Q)", self)
+        act_quit.triggered.connect(self.quit_application)
+        file_menu.addAction(act_hide)
+        file_menu.addSeparator()
+        file_menu.addAction(act_quit)
+
+        view_menu = self.menuBar().addMenu("表示(&V)")
+        self.attach_theme_menu(view_menu)
+        self.attach_layout_menu(view_menu)
+
+        # System tray icon
+        self.tray = WinRoboTrayIcon(self)
+        self.tray.show_requested.connect(self.show_and_raise)
+        self.tray.toggle_scheduler_requested.connect(self.toggle_scheduler_pause)
+        self.tray.record_requested.connect(self._start_recording_from_tray)
+        self.tray.quit_requested.connect(self.quit_application)
+        self.tray.show()
+
+        self.finalize_setup()
+        self.recorder_view.set_excluded_hwnd(int(self.winId()))
+
+        if start_scheduler:
+            self.scheduler.start()
+            self.schedule_view.refresh()
+
+    def _on_external_script_ready(self, name: str, code: str) -> None:
+        self.scripts_view.load_generated_script(name, code)
+        self.tabs.setCurrentWidget(self.scripts_view)
+
+    def _on_settings_saved(self, settings: AppSettings) -> None:
+        self.app_settings = settings
+        self.ai_view.update_settings(settings)
+
+    def _on_scheduler_history(self, _rec: RunHistoryRecord) -> None:
+        self.logs_view.refresh_history()
+        self.schedule_view.refresh()
+
+    def show_and_raise(self) -> None:
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+
+    def toggle_scheduler_pause(self) -> None:
+        if self.scheduler.is_paused:
+            self.scheduler.resume()
+            self.tray.set_scheduler_paused(False)
+            self.logs_view.append_log("[scheduler] 再開しました")
+        else:
+            self.scheduler.pause()
+            self.tray.set_scheduler_paused(True)
+            self.logs_view.append_log("[scheduler] 一時停止しました")
+
+    def _start_recording_from_tray(self) -> None:
+        self.show_and_raise()
+        self.tabs.setCurrentWidget(self.recorder_view)
+        self.recorder_view.start_recording()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._force_quit and self.app_settings.minimize_to_tray_on_close:
+            event.ignore()
+            self.hide()
+            return
+        self.scheduler.stop()
+        self.tray.hide()
+        super().closeEvent(event)
+
+    def quit_application(self) -> None:
+        self._force_quit = True
+        self.scripts_view.stop_execution()
+        self.scheduler.stop()
+        self.tray.hide()
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
