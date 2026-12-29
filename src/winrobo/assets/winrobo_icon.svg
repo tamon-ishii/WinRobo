@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Rounded badge background for visibility on both dark and light Windows taskbars -->
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="#182234" stroke="#38bdf8" stroke-width="8"/>
+
+  <!-- Antenna -->
+  <circle cx="128" cy="48" r="14" fill="none" stroke="#f8fafc" stroke-width="10"/>
+  <line x1="128" y1="62" x2="128" y2="82" stroke="#f8fafc" stroke-width="10" stroke-linecap="round"/>
+  <rect x="92" y="80" width="72" height="14" rx="5" fill="#38bdf8"/>
+
+  <!-- Side ears -->
+  <rect x="30" y="124" width="22" height="58" rx="6" fill="none" stroke="#38bdf8" stroke-width="10"/>
+  <rect x="204" y="124" width="22" height="58" rx="6" fill="none" stroke="#38bdf8" stroke-width="10"/>
+
+  <!-- Robot head -->
+  <rect x="52" y="94" width="152" height="124" rx="16" fill="#0f172a" stroke="#f8fafc" stroke-width="11"/>
+
+  <!-- Eyes -->
+  <circle cx="96" cy="138" r="14" fill="none" stroke="#38bdf8" stroke-width="10"/>
+  <circle cx="160" cy="138" r="14" fill="none" stroke="#38bdf8" stroke-width="10"/>
+
+  <!-- Segmented grille mouth -->
+  <rect x="82" y="172" width="92" height="26" rx="6" fill="none" stroke="#f8fafc" stroke-width="8"/>
+  <line x1="101" y1="172" x2="101" y2="198" stroke="#f8fafc" stroke-width="6"/>
+  <line x1="119" y1="172" x2="119" y2="198" stroke="#f8fafc" stroke-width="6"/>
+  <line x1="137" y1="172" x2="137" y2="198" stroke="#f8fafc" stroke-width="6"/>
+  <line x1="155" y1="172" x2="155" y2="198" stroke="#f8fafc" stroke-width="6"/>
+</svg>

@@ -44,9 +44,12 @@ INCLUDE_PACKAGES = (
 )
 
 INCLUDE_PACKAGE_DATA = (
+    "winrobo",
     "pyside6_base_main_window",
     "rapidocr_onnxruntime",
 )
+
+APP_ICO_PATH = ROOT_DIR / "src" / "winrobo" / "assets" / "winrobo_icon.ico"
 
 
 def read_project_version(pyproject_path: Path = ROOT_DIR / "pyproject.toml") -> str:
@@ -73,6 +76,8 @@ def build_nuitka_command(
         "--output-filename=WinRobo.exe",
         f"--output-dir={output_dir}",
     ]
+    if APP_ICO_PATH.is_file():
+        cmd.append(f"--windows-icon-from-ico={APP_ICO_PATH}")
     for pkg in INCLUDE_PACKAGES:
         cmd.append(f"--include-package={pkg}")
     for pkg in INCLUDE_PACKAGE_DATA:

@@ -16,6 +16,7 @@ def test_build_nuitka_command_includes_required_flags() -> None:
     assert "--include-package=pyside6_base_main_window" in cmd
     assert "--include-package=onnxruntime" in cmd
     assert "--include-module=json" in joined
+    assert "--windows-icon-from-ico=" in joined
 
 
 def test_dry_run_exits_zero() -> None:

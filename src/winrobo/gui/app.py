@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from pyside6_dark_theme import apply_dark_theme
 
 from winrobo.gui.main_window import WinRoboMainWindow
+from winrobo.gui.tray import build_tray_icon
 from winrobo.vision.screen_capture import enable_dpi_awareness
 
 
@@ -22,6 +23,7 @@ def run_gui(
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     apply_dark_theme(app)
+    app.setWindowIcon(build_tray_icon())
 
     window = WinRoboMainWindow(data_dir=data_dir, entry_script=entry_script)
     if not start_minimized and not window.app_settings.start_minimized:

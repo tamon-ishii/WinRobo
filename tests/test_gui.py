@@ -22,8 +22,10 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
     app = _get_app()
     win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=True)
     try:
-        # Verify BaseMainWindow + all 6 tabs initialized
+        # Verify BaseMainWindow + all 6 tabs + custom robot icon initialized
         assert win.tabs.count() == 6
+        assert not win.windowIcon().isNull()
+        assert not win.tray.icon().isNull()
 
         # Close event hides to tray instead of quitting
         ev = QCloseEvent()

@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
+_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+
+
+def get_app_icon_path(ext: str = "svg") -> Path:
+    return _ASSETS_DIR / f"winrobo_icon.{ext.lstrip('.')}"
+
 
 def build_tray_icon() -> QIcon:
+    for ext in ("svg", "ico"):
+        path = get_app_icon_path(ext)
+        if path.is_file():
+            icon = QIcon(str(path))
+            if not icon.isNull():
+                return icon
     try:
         from pyside6_dark_theme import create_app_badge_icon
 
