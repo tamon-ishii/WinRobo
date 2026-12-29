@@ -36,7 +36,6 @@ INCLUDE_PACKAGES = (
     "comtypes",
     "onnxruntime",
     "rapidocr_onnxruntime",
-    "pynput",
     "mss",
     "apscheduler",
     "httpx",

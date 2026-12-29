@@ -65,8 +65,7 @@ class ActionRecorder:
         self._recording = False
         self._paused = False
         self._active_modifiers: set[str] = set()
-        self._mouse_listener: Any = None
-        self._key_listener: Any = None
+        self._hook_listener: Any = None
 
     @property
     def is_recording(self) -> bool:
@@ -163,41 +162,31 @@ class ActionRecorder:
         if not attach_hooks:
             return
 
-        from pynput import keyboard, mouse
+        from winrobo.core.win32_hooks import Win32InputHookListener
 
-        def _on_click(x: int, y: int, button: Any, pressed: bool) -> None:
-            if not pressed:
-                return
-            btn = "right" if button == mouse.Button.right else "left"
+        def _on_click(x: int, y: int, btn: str) -> None:
             self.record_mouse_click(x, y, button=btn)
 
-        def _on_press(key: Any) -> None:
-            raw_name = getattr(key, "name", "")
-            mod = _MODIFIER_ALIASES.get(raw_name.lower())
-            if mod:
-                self._active_modifiers.add(mod)
-                return
-            try:
-                ch = key.char
-                if ch:
-                    self.record_key_press(char=ch)
+        def _on_key_down(ch: str | None, name: str | None) -> None:
+            if name:
+                mod = _MODIFIER_ALIASES.get(name.lower())
+                if mod:
+                    self._active_modifiers.add(mod)
                     return
-            except AttributeError:
-                pass
-            name = (raw_name or str(key)).replace("Key.", "").lower()
-            self.record_key_press(key_name=name)
+            self.record_key_press(char=ch, key_name=name)
 
-        def _on_release(key: Any) -> None:
-            raw_name = getattr(key, "name", "")
-            mod = _MODIFIER_ALIASES.get(raw_name.lower())
+        def _on_key_up(name: str) -> None:
+            mod = _MODIFIER_ALIASES.get(name.lower())
             if mod:
                 self._active_modifiers.discard(mod)
 
         self._active_modifiers.clear()
-        self._mouse_listener = mouse.Listener(on_click=_on_click)
-        self._key_listener = keyboard.Listener(on_press=_on_press, on_release=_on_release)
-        self._mouse_listener.start()
-        self._key_listener.start()
+        self._hook_listener = Win32InputHookListener(
+            on_click=_on_click,
+            on_key_down=_on_key_down,
+            on_key_up=_on_key_up,
+        )
+        self._hook_listener.start()
 
     def pause(self) -> None:
         self._paused = True
@@ -208,12 +197,10 @@ class ActionRecorder:
     def stop(self) -> list[RecordedEvent]:
         self._recording = False
         self._paused = False
-        for listener in (self._mouse_listener, self._key_listener):
-            if listener is not None:
-                try:
-                    listener.stop()
-                except Exception:
-                    pass
-        self._mouse_listener = None
-        self._key_listener = None
+        if self._hook_listener is not None:
+            try:
+                self._hook_listener.stop()
+            except Exception:
+                pass
+            self._hook_listener = None
         return self.events

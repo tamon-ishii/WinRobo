@@ -62,7 +62,6 @@ WinRobo 本体は **MIT License**（[LICENSE](LICENSE)）の下で提供され�
 | [pyside6-dark-theme](https://github.com/tamon-ishii/pyside6-dark-theme) | MIT | PySide6 ダークテーマ |
 | [pyside6-base-main-window](https://github.com/tamon-ishii/pyside6-base-main-window) | MIT | PySide6 ベースメインウィンドウ |
 | [pywinauto](https://github.com/pywinauto/pywinauto) | BSD-3-Clause | Windows ネイティブ UIA / Win32 自動操作 |
-| [pynput](https://github.com/moses-palmer/pynput) | LGPLv3 | 操作録画・グローバルホットキー |
 | [onnxruntime](https://onnxruntime.ai/) | MIT | ローカル ONNX 推論ランタイム |
 | [rapidocr-onnxruntime](https://github.com/RapidAI/RapidOCR) | Apache-2.0 | ローカル ONNX OCR エンジン |
 | [opencv-python-headless](https://github.com/opencv/opencv-python) | Apache-2.0 | RapidOCR 内部の画像前後処理 |
@@ -73,6 +72,6 @@ WinRobo 本体は **MIT License**（[LICENSE](LICENSE)）の下で提供され�
 | [httpx](https://github.com/encode/httpx) | BSD-3-Clause | ローカル / 外部 LLM HTTP クライアント |
 | [Nuitka](https://nuitka.net/) | Apache-2.0 | Windows スタンドアロン EXE ビルド |
 
-> **LGPLv3 に関する注記**: PySide6（Qt6）および pynput は LGPLv3 に基づき利用しており、配布用パッケージでは Qt 共有ライブラリを動的リンク形式で同梱しています。
+> **LGPLv3 に関する注記**: PySide6（Qt6）は LGPLv3 に基づき利用しており、配布用パッケージでは Qt 共有ライブラリを動的リンク（別 DLL）形式で同梱しています。操作録画・グローバルホットキーは Windows ネイティブ API（`ctypes`）で自前実装しているため、`pynput` 等の LGPL Python ライブラリへの依存はありません。
 
 

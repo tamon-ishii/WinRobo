@@ -40,9 +40,9 @@ class HotkeyTrigger(BaseTrigger):
             raise ValueError("HotkeyTrigger requires a non-empty 'hotkey' config")
         if self.config.get("attach_hook", True):
             try:
-                from pynput import keyboard
+                from winrobo.core.win32_hooks import Win32GlobalHotkeyListener
 
-                self._listener = keyboard.GlobalHotKeys({hotkey: self._fire})
+                self._listener = Win32GlobalHotkeyListener(hotkey, self._fire)
                 self._listener.start()
             except Exception:
                 self._listener = None

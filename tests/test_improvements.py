@@ -199,3 +199,15 @@ def test_condition_triggers_window_file_hotkey(tmp_path: Path) -> None:
 def test_startup_command_format() -> None:
     cmd = build_startup_command(minimized=True)
     assert "--minimized" in cmd
+
+
+def test_win32_native_hotkey_parser_and_no_pynput() -> None:
+    from winrobo.core.win32_hooks import MOD_ALT, MOD_CONTROL, parse_hotkey_spec
+
+    mods, vk = parse_hotkey_spec("<ctrl>+<alt>+<esc>")
+    assert (mods & MOD_CONTROL) != 0
+    assert (mods & MOD_ALT) != 0
+    assert vk == 0x1B
+
+    with pytest.raises(ImportError):
+        __import__("pynput")

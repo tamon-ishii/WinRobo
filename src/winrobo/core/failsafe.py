@@ -50,9 +50,9 @@ class GlobalEmergencyStop:
             if self._listener is not None:
                 return
             try:
-                from pynput import keyboard
+                from winrobo.core.win32_hooks import Win32GlobalHotkeyListener
 
-                self._listener = keyboard.GlobalHotKeys({self.hotkey: self._callback})
+                self._listener = Win32GlobalHotkeyListener(self.hotkey, self._callback)
                 self._listener.start()
             except Exception:
                 self._listener = None
