@@ -10,9 +10,9 @@
     </linearGradient>
   </defs>
 
-  <!-- Antenna (transparent background) -->
+  <!-- Antenna (transparent background, red tip) -->
   <line x1="128" y1="44" x2="128" y2="74" stroke="#1e3a8a" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="128" cy="30" r="18" fill="#facc15" stroke="#1e3a8a" stroke-width="8"/>
+  <circle cx="128" cy="30" r="18" fill="#ef4444" stroke="#1e3a8a" stroke-width="8"/>
   <circle cx="122" cy="24" r="4" fill="#ffffff"/>
   <rect x="88" y="68" width="80" height="18" rx="6" fill="url(#roboAccent)" stroke="#1e3a8a" stroke-width="6"/>
 
