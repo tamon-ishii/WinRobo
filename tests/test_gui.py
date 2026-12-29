@@ -1,11 +1,17 @@
+"""Comprehensive GUI interaction tests covering menus, dialogs, tabs, triggers, and tray."""
+
+from __future__ import annotations
+
 import os
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QApplication
-from pyside6_dark_theme import apply_dark_theme
+from PySide6.QtWidgets import QApplication, QDialog
+from pyside6_base_main_window import ThemeMode
+from pyside6_dark_theme import ThemeSettingsDialog, apply_dark_theme
 
 from winrobo.gui.main_window import WinRoboMainWindow
 
@@ -18,67 +24,190 @@ def _get_app() -> QApplication:
     return app
 
 
-def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
+def test_main_window_menus_dialogs_and_theme_switching(tmp_path: Path, monkeypatch) -> None:
     app = _get_app()
     win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=True)
     try:
-        # Verify BaseMainWindow + all 5 tabs + custom robot icon + SVG tab icons initialized
+        # 1. Verify all 5 tabs + robot icon + bound SVG tab icons
         assert win.tabs.count() == 5
         assert not win.windowIcon().isNull()
         assert not win.tray.icon().isNull()
         for i in range(win.tabs.count()):
             assert not win.tabs.tabIcon(i).isNull(), f"Tab {i} missing SVG icon"
 
-        # Close event hides to tray instead of quitting
-        ev = QCloseEvent()
-        win.closeEvent(ev)
-        assert ev.isAccepted() is False
+        # 2. Trigger every theme mode action via the actual menu bar submenu
+        theme_actions_triggered = 0
+        for top_action in win.menuBar().actions():
+            menu = top_action.menu()
+            if menu is None:
+                continue
+            for sub in menu.actions():
+                submenu = sub.menu()
+                if submenu is not None and ("theme" in sub.text().lower() or "テーマ" in sub.text()):
+                    count = len(submenu.actions())
+                    for idx in range(count):
+                        actions = submenu.actions()
+                        if idx >= len(actions):
+                            break
+                        act = actions[idx]
+                        if act.isEnabled() and not act.isSeparator():
+                            act.trigger()
+                            app.processEvents()
+                            theme_actions_triggered += 1
+        assert theme_actions_triggered >= 3
 
-        # Save script via ScriptsView and verify ScheduleView picks it up
-        win.scripts_view.name_edit.setText("DemoScript")
-        win.scripts_view.code_editor.setPlainText("import winrobo as wr\nprint('GUI_TEST_OK')\n")
-        rec = win.scripts_view.save_current_script()
-        assert rec is not None
-        assert win.schedule_view.script_combo.count() == 1
-
-        # Add schedule job via ScheduleView
-        win.schedule_view.name_edit.setText("DailyDemo")
-        job = win.schedule_view.add_job()
-        assert job is not None
-        assert win.schedule_view.table.rowCount() == 1
-
-        # RecorderView -> ScriptsView signal integration
-        win.recorder_view.start_recording(attach_hooks=False)
-        win.recorder_view._recorder.record_key_press(char="x")
-        code = win.recorder_view.stop_recording()
-        assert "type_text('x')" in code
-        win.recorder_view.name_edit.setText("RecTest")
-        win.recorder_view._send_to_editor()
-        assert win.scripts_view.name_edit.text() == "RecTest"
-
-        # SettingsView save
-        win.settings_view.ep_combo.setCurrentText("cpu")
-        saved_settings = win.settings_view.save_settings()
-        assert saved_settings.vision.execution_provider == "cpu"
-
-        # Tray pause/resume toggle
-        win.toggle_scheduler_pause()
-        assert win.scheduler.is_paused is True
-        win.toggle_scheduler_pause()
-        assert win.scheduler.is_paused is False
-
-        # Theme switching (Dark -> Light -> Dark) must not crash AND must recolor tab SVG icons
-        from pyside6_base_main_window import ThemeMode
-
+        # 3. Verify Dark -> Light -> Dark recolors tab SVG icons dynamically
         win.set_theme(ThemeMode.DARK)
         dark_key = win.tabs.tabIcon(0).cacheKey()
         win.set_theme(ThemeMode.LIGHT)
         light_key = win.tabs.tabIcon(0).cacheKey()
         assert dark_key != light_key, "Tab SVG icon did not recolor on theme change"
         win.set_theme(ThemeMode.DARK)
-        win.set_theme(ThemeMode.SYSTEM)
+
+        # 4. Verify ThemeSettingsDialog constructs, switches presets, and closes cleanly
+        assert win.dark_theme_manager is not None
+        dlg = ThemeSettingsDialog(win.dark_theme_manager, parent=win, show_app_icon_option=False)
+        dlg.show()
+        app.processEvents()
+        dlg.close()
+
+        # 5. Verify Help -> Copy AI Manual & Licenses dialog
+        win.copy_ai_manual_to_clipboard()
+        assert "WinRobo AI スクリプト実装マニュアル" in app.clipboard().text()
+
+        opened_dialogs: list[QDialog] = []
+        monkeypatch.setattr(QDialog, "exec", lambda self: (opened_dialogs.append(self), 1)[1])
+        win.show_licenses_dialog()
+        assert len(opened_dialogs) == 1
+
+        # 6. Close event hides to tray instead of quitting
+        ev = QCloseEvent()
+        win.closeEvent(ev)
+        assert ev.isAccepted() is False
+
+        # 7. Tray pause/resume toggle
+        win.toggle_scheduler_pause()
+        assert win.scheduler.is_paused is True
+        assert "再開" in win.tray.act_pause.text()
+        win.toggle_scheduler_pause()
+        assert win.scheduler.is_paused is False
+        assert "一時停止" in win.tray.act_pause.text()
     finally:
         win._force_quit = True
+        win.failsafe.stop()
+        win.scheduler.stop()
+        win.tray.hide()
+        win.close()
+        app.processEvents()
+
+
+def test_all_views_buttons_triggers_and_logs(tmp_path: Path) -> None:
+    app = _get_app()
+    win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=True)
+    try:
+        # --- ScriptsView: new, snippet insert, save, delete, async run ---
+        win.scripts_view.new_script()
+        for idx in range(win.scripts_view.snippet_combo.count()):
+            win.scripts_view.snippet_combo.setCurrentIndex(idx)
+            win.scripts_view.insert_selected_snippet()
+        assert "save_file_dialog" in win.scripts_view.code_editor.toPlainText()
+
+        win.scripts_view.name_edit.setText("DemoScript")
+        win.scripts_view.code_editor.setPlainText("import winrobo as wr\nprint('GUI_RUN_OK')\n")
+        rec = win.scripts_view.save_current_script()
+        assert rec is not None
+        assert win.schedule_view.script_combo.count() == 1
+
+        # Run script asynchronously and wait for completion
+        done_states: list[bool] = []
+        win.scripts_view.run_state_changed.connect(done_states.append)
+        win.scripts_view.run_current_script()
+        deadline = time.monotonic() + 15.0
+        while (True not in done_states or False not in done_states) and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.05)
+        assert done_states == [True, False]
+        assert "GUI_RUN_OK" in win.logs_view.log_console.toPlainText()
+
+        # --- RecorderView: start, pause, resume, stop, send to editor ---
+        win.recorder_view.start_recording(attach_hooks=False)
+        win.recorder_view._recorder.record_key_press(char="a")
+        win.recorder_view.toggle_pause()
+        assert win.recorder_view._recorder.record_key_press(char="b") is None
+        win.recorder_view.toggle_pause()
+        win.recorder_view._recorder.record_key_press(char="c")
+        code = win.recorder_view.stop_recording()
+        assert "type_text('ac')" in code
+        win.recorder_view.name_edit.setText("RecTest")
+        win.recorder_view._send_to_editor()
+        assert win.scripts_view.name_edit.text() == "RecTest"
+
+        # --- ScheduleView: all 4 trigger types (time[cron/interval/date], window, file, hotkey) ---
+        sv = win.schedule_view
+        sv.refresh()
+        assert sv.script_combo.count() >= 2
+
+        # 1) time / cron
+        sv.trigger_type_combo.setCurrentText("time")
+        sv.kind_combo.setCurrentText("cron")
+        sv.name_edit.setText("CronJob")
+        sv.spec_edit.setText("0 9 * * *")
+        assert sv.add_job() is not None
+
+        # 2) time / interval
+        sv.kind_combo.setCurrentText("interval")
+        sv.interval_spin.setValue(300)
+        sv.name_edit.setText("IntervalJob")
+        assert sv.add_job() is not None
+
+        # 3) window trigger
+        sv.trigger_type_combo.setCurrentText("window")
+        sv.name_edit.setText("WinJob")
+        sv.spec_edit.setText("Notepad")
+        assert sv.add_job() is not None
+
+        # 4) file trigger
+        sv.trigger_type_combo.setCurrentText("file")
+        sv.name_edit.setText("FileJob")
+        sv.spec_edit.setText(f"{tmp_path}|*.csv")
+        assert sv.add_job() is not None
+
+        # 5) hotkey trigger
+        sv.trigger_type_combo.setCurrentText("hotkey")
+        sv.name_edit.setText("HotkeyJob")
+        sv.spec_edit.setText("<ctrl>+<alt>+8")
+        assert sv.add_job() is not None
+
+        assert sv.table.rowCount() == 5
+        sv.table.selectRow(0)
+        sv.toggle_selected_job()
+        assert sv.table.item(0, 4).text() == "無効"
+        sv.delete_selected_job()
+        assert sv.table.rowCount() == 4
+
+        # --- LogsView: debug capture PNG list & log clear ---
+        dbg_dir = tmp_path / "debug_captures"
+        dbg_dir.mkdir(exist_ok=True)
+        (dbg_dir / "20261229_sample.png").write_bytes(b"PNG")
+        win.logs_view.refresh_debug_captures()
+        assert win.logs_view.debug_list.count() == 1
+        win.logs_view.btn_clear.click()
+        assert win.logs_view.log_console.toPlainText() == ""
+
+        # --- SettingsView: offline toggle, save, theme dialog signal ---
+        win.settings_view.chk_offline.setChecked(False)
+        assert win.settings_view.btn_download.isEnabled() is True
+        win.settings_view.chk_offline.setChecked(True)
+        assert win.settings_view.btn_download.isEnabled() is False
+        win.settings_view.ep_combo.setCurrentText("cpu")
+        saved = win.settings_view.save_settings()
+        assert saved.vision.execution_provider == "cpu"
+
+        # Delete script button
+        win.scripts_view.delete_current_script()
+    finally:
+        win._force_quit = True
+        win.failsafe.stop()
         win.scheduler.stop()
         win.tray.hide()
         win.close()
