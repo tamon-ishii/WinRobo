@@ -54,17 +54,16 @@ def test_main_window_tray_close_behavior_and_views(tmp_path: Path) -> None:
         win.recorder_view._send_to_editor()
         assert win.scripts_view.name_edit.text() == "RecTest"
 
-        # AIView -> ScriptsView signal integration
-        win.ai_view.code_preview.setPlainText("import winrobo as wr\nwr.sleep(0.1)\n")
+        # External AIView -> ScriptsView signal integration (paste + AST validation)
+        win.ai_view.code_preview.setPlainText("```python\nimport winrobo as wr\nwr.sleep(0.1)\n```")
         win.ai_view.name_edit.setText("AITest")
         win.ai_view._apply_to_editor()
         assert win.scripts_view.name_edit.text() == "AITest"
 
-        # SettingsView save -> propagates to AIView
-        win.settings_view.provider_combo.setCurrentText("gemini")
-        win.settings_view.model_edit.setText("gemini-2.5-flash")
-        win.settings_view.save_settings()
-        assert "gemini" in win.ai_view.provider_label.text()
+        # SettingsView save
+        win.settings_view.ep_combo.setCurrentText("cpu")
+        saved_settings = win.settings_view.save_settings()
+        assert saved_settings.vision.execution_provider == "cpu"
 
         # Tray pause/resume toggle
         win.toggle_scheduler_pause()

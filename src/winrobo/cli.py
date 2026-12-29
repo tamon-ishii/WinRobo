@@ -18,9 +18,7 @@ def get_ai_manual_text() -> str:
     """Return the bundled WinRobo AI Scripting Manual markdown text."""
     if _MANUAL_PATH.is_file():
         return _MANUAL_PATH.read_text(encoding="utf-8")
-    from winrobo.ai.prompt_builder import WINROBO_SYSTEM_PROMPT
-
-    return WINROBO_SYSTEM_PROMPT
+    return "WinRobo AI Scripting Manual not found."
 
 
 def get_third_party_licenses_text() -> str:

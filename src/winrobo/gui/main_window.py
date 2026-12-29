@@ -93,14 +93,14 @@ class WinRoboMainWindow(BaseMainWindow):
 
         self.scripts_view = ScriptsView(self.workspace, entry_script=entry_script, parent=self)
         self.recorder_view = RecorderView(parent=self)
-        self.ai_view = AIView(self.app_settings, parent=self)
+        self.ai_view = AIView(parent=self)
         self.schedule_view = ScheduleView(self.workspace, self.scheduler, parent=self)
         self.logs_view = LogsView(self.workspace, parent=self)
         self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
 
         self.tabs.addTab(self.scripts_view, "スクリプト")
         self.tabs.addTab(self.recorder_view, "操作録画")
-        self.tabs.addTab(self.ai_view, "AI 生成")
+        self.tabs.addTab(self.ai_view, "外部 AI 連携")
         self.tabs.addTab(self.schedule_view, "スケジュール")
         self.tabs.addTab(self.logs_view, "実行ログ")
         self.tabs.addTab(self.settings_view, "設定")
@@ -160,7 +160,6 @@ class WinRoboMainWindow(BaseMainWindow):
 
     def _on_settings_saved(self, settings: AppSettings) -> None:
         self.app_settings = settings
-        self.ai_view.update_settings(settings)
 
     def _on_scheduler_history(self, _rec: RunHistoryRecord) -> None:
         self.logs_view.refresh_history()

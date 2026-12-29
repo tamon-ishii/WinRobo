@@ -21,17 +21,6 @@ def default_data_dir() -> Path:
 
 
 @dataclass
-class LLMProviderSettings:
-    provider: str = "local"  # "local" | "openai" | "gemini" | "claude"
-    model: str = "qwen2.5-coder"
-    api_key: str = ""
-    base_url: str = ""
-    temperature: float = 0.2
-    timeout_seconds: float = 60.0
-    offline_mode: bool = True
-
-
-@dataclass
 class VisionSettings:
     execution_provider: str = "auto"  # "auto" | "dml" | "cuda" | "cpu"
     models_dir: str = ""
@@ -49,7 +38,6 @@ class AppSettings:
     start_minimized: bool = False
     default_concurrency_policy: str = "queue"  # "queue" | "skip"
     default_timeout_seconds: float = 5.0
-    llm: LLMProviderSettings = field(default_factory=LLMProviderSettings)
     vision: VisionSettings = field(default_factory=VisionSettings)
 
     def resolved_models_dir(self, base_dir: Path | None = None) -> Path:
@@ -62,20 +50,16 @@ class AppSettings:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AppSettings:
-        llm_raw = data.get("llm") or {}
         vision_raw = data.get("vision") or {}
-        llm = LLMProviderSettings(
-            **{k: v for k, v in llm_raw.items() if k in LLMProviderSettings.__dataclass_fields__}
-        )
         vision = VisionSettings(
             **{k: v for k, v in vision_raw.items() if k in VisionSettings.__dataclass_fields__}
         )
         top = {
             k: v
             for k, v in data.items()
-            if k in cls.__dataclass_fields__ and k not in ("llm", "vision")
+            if k in cls.__dataclass_fields__ and k != "vision"
         }
-        return cls(**top, llm=llm, vision=vision)
+        return cls(**top, vision=vision)
 
 
 class SettingsManager:

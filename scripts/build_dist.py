@@ -38,7 +38,6 @@ INCLUDE_PACKAGES = (
     "rapidocr_onnxruntime",
     "mss",
     "apscheduler",
-    "httpx",
     "tokenizers",
 )
 

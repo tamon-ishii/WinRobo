@@ -1,4 +1,4 @@
-"""Application settings view (LLM providers, ONNX OmniParser models, tray behavior)."""
+"""Application settings view (local ONNX OmniParser models, offline policy, tray & startup)."""
 
 from __future__ import annotations
 
@@ -61,22 +61,6 @@ class SettingsView(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
 
-        # LLM group
-        llm_box = QGroupBox("AI コード生成 (LLM 設定)", self)
-        llm_form = QFormLayout(llm_box)
-        self.provider_combo = QComboBox(llm_box)
-        self.provider_combo.addItems(["openai", "gemini", "claude", "local"])
-        self.model_edit = QLineEdit(llm_box)
-        self.api_key_edit = QLineEdit(llm_box)
-        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.base_url_edit = QLineEdit(llm_box)
-        self.base_url_edit.setPlaceholderText("任意 (ローカル LLM 例: http://localhost:11434/v1)")
-        llm_form.addRow("プロバイダ:", self.provider_combo)
-        llm_form.addRow("モデル名:", self.model_edit)
-        llm_form.addRow("API キー:", self.api_key_edit)
-        llm_form.addRow("Base URL:", self.base_url_edit)
-        layout.addWidget(llm_box)
-
         # Vision ONNX group
         vis_box = QGroupBox("ローカル ONNX OmniParser 設定", self)
         vis_form = QFormLayout(vis_box)
@@ -110,7 +94,7 @@ class SettingsView(QWidget):
         gen_box = QGroupBox("常駐・セキュリティ・全般設定", self)
         gen_form = QFormLayout(gen_box)
         self.chk_offline = QCheckBox(
-            "完全オフラインモード（外部ネット通信を完全に遮断・ローカル LLM のみ許可）", gen_box
+            "完全オフラインモード（アプリ本体からの外部ネット通信を完全に遮断）", gen_box
         )
         self.chk_offline.toggled.connect(self._on_offline_toggled)
         self.chk_tray_close = QCheckBox("ウィンドウを閉じる (×) 時にタスクトレイへ格納する", gen_box)
@@ -135,10 +119,6 @@ class SettingsView(QWidget):
 
     def load_from_settings(self, s: AppSettings) -> None:
         self.settings = s
-        self.provider_combo.setCurrentText(s.llm.provider)
-        self.model_edit.setText(s.llm.model)
-        self.api_key_edit.setText(s.llm.api_key)
-        self.base_url_edit.setText(s.llm.base_url)
         self.ep_combo.setCurrentText(s.vision.execution_provider)
         self.models_dir_edit.setText(s.vision.models_dir)
         self.chk_lazy_caption.setChecked(s.vision.lazy_captioning)
@@ -160,15 +140,10 @@ class SettingsView(QWidget):
         )
 
     def save_settings(self) -> AppSettings:
-        self.settings.llm.provider = self.provider_combo.currentText()
-        self.settings.llm.model = self.model_edit.text().strip()
-        self.settings.llm.api_key = self.api_key_edit.text().strip()
-        self.settings.llm.base_url = self.base_url_edit.text().strip()
         self.settings.vision.execution_provider = self.ep_combo.currentText()
         self.settings.vision.models_dir = self.models_dir_edit.text().strip()
         self.settings.vision.lazy_captioning = self.chk_lazy_caption.isChecked()
         self.settings.offline_mode = self.chk_offline.isChecked()
-        self.settings.llm.offline_mode = self.settings.offline_mode
         self.settings.minimize_to_tray_on_close = self.chk_tray_close.isChecked()
         try:
             set_startup_enabled(self.chk_startup.isChecked(), minimized=True)

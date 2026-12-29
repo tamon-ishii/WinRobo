@@ -8,8 +8,8 @@
 - **3 つの自動化作成手段**:
   1. Python スクリプト直接編集（`import winrobo as wr`）
   2. 操作録画からの Python コード自動生成
-  3. マルチプロバイダ AI コード生成（ローカル LLM / OpenAI / Gemini / Claude 切替、AST 検証付き・自動実行なし）
-- **完全オフライン動作（デフォルト ON）**: WinRobo 本体からの外部ネット通信・テレメトリを遮断（ローカル LLM の `127.0.0.1` / `localhost` のみ許可）
+  3. 外部 AI 連携（同梱 AI マニュアルのコピー／CLI 出力＋生成コードの構文チェック＆取り込み）
+- **完全オフライン動作（デフォルト ON）**: WinRobo 本体からの外部ネット通信・テレメトリを完全に遮断（内蔵 LLM クライアントなし）
 - **タスクトレイ常駐 PySide6 GUI**: [`pyside6-base-main-window`](https://github.com/tamon-ishii/pyside6-base-main-window) と [`pyside6-dark-theme`](https://github.com/tamon-ishii/pyside6-dark-theme) を採用
 - **拡張可能なスケジューラ**: 時刻トリガー（cron / 間隔 / 1 回限り）＋将来の条件トリガーを `TriggerRegistry` で追加可能
 - **Nuitka スタンドアロン EXE & 配布用 Zip**: `scripts/build_dist.py` で外部 Python 不要の `WinRobo.exe`（`--run-script` による内蔵 `exec()` 実行対応）をビルド
@@ -69,7 +69,6 @@ WinRobo 本体は **MIT License**（[LICENSE](LICENSE)）の下で提供され�
 | [Pillow](https://python-pillow.org/) | MIT-CMU | 画像処理・デバッグオーバーレイ描画 |
 | [mss](https://github.com/BoboTiG/python-mss) | MIT | 高速画面キャプチャ |
 | [APScheduler](https://github.com/agronholm/apscheduler) | MIT | 時刻スケジューラ |
-| [httpx](https://github.com/encode/httpx) | BSD-3-Clause | ローカル / 外部 LLM HTTP クライアント |
 | [Nuitka](https://nuitka.net/) | Apache-2.0 | Windows スタンドアロン EXE ビルド |
 
 > **LGPLv3 に関する注記**: PySide6（Qt6）は LGPLv3 に基づき利用しており、配布用パッケージでは Qt 共有ライブラリを動的リンク（別 DLL）形式で同梱しています。操作録画・グローバルホットキーは Windows ネイティブ API（`ctypes`）で自前実装しているため、`pynput` 等の LGPL Python ライブラリへの依存はありません。
