@@ -13,6 +13,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-code", type=str, default=None, help="Execute inline Python code via exec()")
     parser.add_argument("--check-script", type=Path, default=None, help="Syntax-check a script")
     parser.add_argument("--ai-manual", action="store_true", help="Print bundled AI scripting manual")
+    parser.add_argument("--licenses", action="store_true", help="Print third-party OSS license notices")
     parser.add_argument("--export-ai-manual", type=Path, default=None, help="Export AI scripting manual")
     parser.add_argument("--list-windows", action="store_true", help="List visible windows")
     parser.add_argument("--inspect-screen", action="store_true", help="Inspect UI elements via ONNX")

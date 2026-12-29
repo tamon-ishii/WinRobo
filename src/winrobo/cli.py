@@ -11,6 +11,7 @@ from typing import Any
 from winrobo.core.runner import execute_script_file_cli, execute_script_in_process
 
 _MANUAL_PATH = Path(__file__).resolve().parent / "assets" / "AI_SCRIPTING_MANUAL.md"
+_LICENSES_PATH = Path(__file__).resolve().parent / "assets" / "THIRD_PARTY_LICENSES.txt"
 
 
 def get_ai_manual_text() -> str:
@@ -20,6 +21,16 @@ def get_ai_manual_text() -> str:
     from winrobo.ai.prompt_builder import WINROBO_SYSTEM_PROMPT
 
     return WINROBO_SYSTEM_PROMPT
+
+
+def get_third_party_licenses_text() -> str:
+    """Return the bundled third-party OSS license notices text."""
+    if _LICENSES_PATH.is_file():
+        return _LICENSES_PATH.read_text(encoding="utf-8")
+    root_lic = Path(__file__).resolve().parent.parent.parent / "THIRD_PARTY_LICENSES.txt"
+    if root_lic.is_file():
+        return root_lic.read_text(encoding="utf-8")
+    return "Third-party license notices not found."
 
 
 def _emit_output(payload: dict[str, Any], *, as_json: bool, plain_text: str = "") -> None:
@@ -36,6 +47,11 @@ def run_cli_action(args: Any) -> int | None:
     if getattr(args, "ai_manual", False):
         text = get_ai_manual_text()
         _emit_output({"manual": text}, as_json=as_json, plain_text=text)
+        return 0
+
+    if getattr(args, "licenses", False):
+        text = get_third_party_licenses_text()
+        _emit_output({"licenses": text}, as_json=as_json, plain_text=text)
         return 0
 
     export_path = getattr(args, "export_ai_manual", None)

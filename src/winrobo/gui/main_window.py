@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QAction, QCloseEvent
-from PySide6.QtWidgets import QApplication, QTabWidget
+from PySide6.QtGui import QAction, QCloseEvent, QFont
+from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
 from pyside6_dark_theme import apply_dark_theme, apply_theme
 
+from winrobo.cli import get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.failsafe import GlobalEmergencyStop
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
@@ -118,6 +119,11 @@ class WinRoboMainWindow(BaseMainWindow):
         self.attach_theme_menu(view_menu)
         self.attach_layout_menu(view_menu)
 
+        help_menu = self.menuBar().addMenu("ヘルプ(&H)")
+        act_licenses = QAction("ライセンス情報 (OSS)...", self)
+        act_licenses.triggered.connect(self.show_licenses_dialog)
+        help_menu.addAction(act_licenses)
+
         # System tray icon
         self.tray = WinRoboTrayIcon(self)
         self.tray.show_requested.connect(self.show_and_raise)
@@ -164,6 +170,21 @@ class WinRoboMainWindow(BaseMainWindow):
         self.show_and_raise()
         self.tabs.setCurrentWidget(self.recorder_view)
         self.recorder_view.start_recording()
+
+    def show_licenses_dialog(self) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle("WinRobo - ライセンス情報 (Third-Party OSS)")
+        dlg.resize(760, 560)
+        layout = QVBoxLayout(dlg)
+        viewer = QPlainTextEdit(dlg)
+        viewer.setReadOnly(True)
+        viewer.setFont(QFont("Consolas", 9))
+        viewer.setPlainText(get_third_party_licenses_text())
+        layout.addWidget(viewer, 1)
+        btn_close = QPushButton("閉じる", dlg)
+        btn_close.clicked.connect(dlg.accept)
+        layout.addWidget(btn_close)
+        dlg.exec()
 
     def _on_emergency_stop(self) -> None:
         self.scripts_view.stop_execution()

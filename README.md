@@ -47,5 +47,32 @@ WinRobo.exe --inspect-screen --json             # ローカル ONNX OCR/視覚�
 WinRobo.exe --check-script .\task.py --json     # 実行せずに構文チェック
 WinRobo.exe --run-script .\task.py --json       # スクリプトを実行し結果・ステップ履歴を JSON 取得
 WinRobo.exe --run-code "print('ok')" --json     # ワンライナー実行
+WinRobo.exe --licenses                          # サードパーティ OSS ライセンス表示
 ```
+
+## ライセンス / サードパーティ OSS
+
+WinRobo 本体は **MIT License**（[LICENSE](LICENSE)）の下で提供されます。
+
+本ソフトおよび配布用スタンドアロン Zip には以下の主要なオープンソースソフトウェアが含まれます（全パッケージの著作権表示・ライセンス全文は [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)、GUI の「ヘルプ → ライセンス情報」、または `WinRobo.exe --licenses` で確認できます）。
+
+| パッケージ | ライセンス | 用途 |
+|---|---|---|
+| [PySide6 / Qt6](https://www.qt.io/qt-for-python) | LGPLv3 | デスクトップ GUI（スタンドアロン配布時は動的リンク DLL として同梱） |
+| [pyside6-dark-theme](https://github.com/tamon-ishii/pyside6-dark-theme) | MIT | PySide6 ダークテーマ |
+| [pyside6-base-main-window](https://github.com/tamon-ishii/pyside6-base-main-window) | MIT | PySide6 ベースメインウィンドウ |
+| [pywinauto](https://github.com/pywinauto/pywinauto) | BSD-3-Clause | Windows ネイティブ UIA / Win32 自動操作 |
+| [pynput](https://github.com/moses-palmer/pynput) | LGPLv3 | 操作録画・グローバルホットキー |
+| [onnxruntime](https://onnxruntime.ai/) | MIT | ローカル ONNX 推論ランタイム |
+| [rapidocr-onnxruntime](https://github.com/RapidAI/RapidOCR) | Apache-2.0 | ローカル ONNX OCR エンジン |
+| [opencv-python-headless](https://github.com/opencv/opencv-python) | Apache-2.0 | RapidOCR 内部の画像前後処理 |
+| [tokenizers](https://github.com/huggingface/tokenizers) | Apache-2.0 | Florence-2 ONNX トークナイザ |
+| [Pillow](https://python-pillow.org/) | MIT-CMU | 画像処理・デバッグオーバーレイ描画 |
+| [mss](https://github.com/BoboTiG/python-mss) | MIT | 高速画面キャプチャ |
+| [APScheduler](https://github.com/agronholm/apscheduler) | MIT | 時刻スケジューラ |
+| [httpx](https://github.com/encode/httpx) | BSD-3-Clause | ローカル / 外部 LLM HTTP クライアント |
+| [Nuitka](https://nuitka.net/) | Apache-2.0 | Windows スタンドアロン EXE ビルド |
+
+> **LGPLv3 に関する注記**: PySide6（Qt6）および pynput は LGPLv3 に基づき利用しており、配布用パッケージでは Qt 共有ライブラリを動的リンク形式で同梱しています。
+
 

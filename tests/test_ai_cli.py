@@ -37,6 +37,12 @@ def test_cli_ai_manual_plain_and_json_and_export(tmp_path: Path) -> None:
     assert out_md.is_file()
     assert "WinRobo AI スクリプト実装マニュアル" in out_md.read_text(encoding="utf-8")
 
+    r_lic = _run_cli("--licenses")
+    assert r_lic.returncode == 0
+    assert "PySide6" in r_lic.stdout
+    assert "pywinauto" in r_lic.stdout
+    assert "onnxruntime" in r_lic.stdout
+
 
 def test_cli_check_script_and_run_script_and_run_code_json(tmp_path: Path) -> None:
     good = tmp_path / "good.py"

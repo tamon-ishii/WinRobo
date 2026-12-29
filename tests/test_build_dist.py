@@ -41,6 +41,8 @@ def test_package_dist_zip_lightweight_and_bundled(tmp_path: Path) -> None:
         names = set(zf.namelist())
         assert "WinRobo-0.1.0-win64/WinRobo.exe" in names
         assert "WinRobo-0.1.0-win64/README_DIST.txt" in names
+        assert "WinRobo-0.1.0-win64/LICENSE" in names
+        assert "WinRobo-0.1.0-win64/THIRD_PARTY_LICENSES.txt" in names
         assert not any("model.onnx" in n for n in names)
 
     z_full = build_dist.package_dist_zip(

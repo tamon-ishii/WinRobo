@@ -42,6 +42,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Print the bundled AI scripting manual to stdout",
     )
     parser.add_argument(
+        "--licenses",
+        action="store_true",
+        help="Print third-party open source software license notices",
+    )
+    parser.add_argument(
         "--export-ai-manual",
         type=Path,
         default=None,

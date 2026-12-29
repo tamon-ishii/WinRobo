@@ -109,7 +109,9 @@ def package_dist_zip(
         "==========================================\n"
         "- WinRobo.exe を起動するとタスクトレイ常駐 GUI が開きます。\n"
         "- WinRobo.exe --minimized でトレイ最小化起動できます。\n"
-        "- WinRobo.exe --run-script <script.py> で外部 Python スクリプトを内蔵 exec() で実行できます。\n"
+        "- WinRobo.exe --run-script <script.py> [--json] で外部 Python スクリプトを内蔵 exec() で実行できます。\n"
+        "- WinRobo.exe --ai-manual で AI スクリプト実装マニュアルを表示できます。\n"
+        "- WinRobo.exe --licenses または同梱の THIRD_PARTY_LICENSES.txt でサードパーティ OSS ライセンスを確認できます。\n"
     )
 
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -119,6 +121,11 @@ def package_dist_zip(
                 zf.write(file_path, arcname=f"{archive_root}/{rel.as_posix()}")
 
         zf.writestr(f"{archive_root}/README_DIST.txt", readme_text.encode("utf-8"))
+
+        for meta_file in ("LICENSE", "THIRD_PARTY_LICENSES.txt"):
+            src_meta = ROOT_DIR / meta_file
+            if src_meta.is_file():
+                zf.write(src_meta, arcname=f"{archive_root}/{meta_file}")
 
         if bundle_models and models_dir is not None and models_dir.is_dir():
             for model_file in sorted(models_dir.rglob("*")):
