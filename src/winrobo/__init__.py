@@ -16,6 +16,7 @@ from winrobo.core.errors import (
 )
 from winrobo.core.resolver import DetectionMode, ResolvedElement
 from winrobo.core.robot import AppSession, Robot, StepLog, Window
+from winrobo.core.secrets import SecretStore
 
 __version__ = "0.1.0"
 
@@ -103,6 +104,22 @@ def clipboard_get() -> str:
     return get_default_robot().input_driver.clipboard_get()
 
 
+def set_secret(name: str, value: str) -> None:
+    SecretStore().set_secret(name, value)
+
+
+def get_secret(name: str, default: str | None = None) -> str | None:
+    return SecretStore().get_secret(name, default=default)
+
+
+def delete_secret(name: str) -> bool:
+    return SecretStore().delete_secret(name)
+
+
+def list_secrets() -> list[str]:
+    return SecretStore().list_secrets()
+
+
 def unique_path(directory: str | Path, stem: str, suffix: str = ".txt") -> Path:
     """Return a non-duplicate file path in `directory` (stem.ext, stem_1.ext, stem_2.ext, ...)."""
     base = Path(directory)
@@ -138,14 +155,18 @@ __all__ = [
     "click",
     "clipboard_get",
     "clipboard_set",
+    "delete_secret",
     "double_click",
     "get_default_robot",
+    "get_secret",
     "launch",
+    "list_secrets",
     "list_windows",
     "press",
     "retry",
     "right_click",
     "set_default_robot",
+    "set_secret",
     "sleep",
     "type_text",
     "unique_path",

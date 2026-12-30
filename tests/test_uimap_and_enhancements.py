@@ -259,18 +259,24 @@ def test_scheduler_run_manual_records_history(tmp_path: Path) -> None:
 
 
 def test_single_instance_guard_notifies_existing(tmp_path: Path) -> None:
-    app = QApplication.instance() or QApplication([])
-    server_name = build_instance_server_name(tmp_path)
-    guard1 = SingleInstanceGuard(server_name)
-    guard2 = SingleInstanceGuard(server_name)
-    activated = []
+    mutex_name = build_instance_server_name(tmp_path)
+    hwnd_file = tmp_path / "instance.hwnd"
+    guard1 = SingleInstanceGuard(mutex_name, hwnd_file=hwnd_file)
+    guard2 = SingleInstanceGuard(mutex_name, hwnd_file=hwnd_file)
     try:
-        assert guard1.start_listening(lambda: activated.append(True)) is True
-        assert guard2.try_notify_existing() is True
-        app.processEvents()
-        assert activated == [True]
+        assert guard1.acquire() is True
+        guard1.register_hwnd(999999)
+        assert hwnd_file.is_file()
+        assert guard2.acquire() is False
     finally:
-        guard1.close()
+        guard1.release()
+    assert not hwnd_file.is_file()
+    # After release, a new instance can acquire the mutex again
+    guard3 = SingleInstanceGuard(mutex_name, hwnd_file=hwnd_file)
+    try:
+        assert guard3.acquire() is True
+    finally:
+        guard3.release()
 
 
 def test_gui_editor_syntax_check_log_detail_and_inspector(tmp_path: Path) -> None:
@@ -606,6 +612,99 @@ def test_extended_controls_tab_menu_tree_slider_table_scroll_window_and_open_dia
     assert opened == sample_file.resolve()
     assert ("clipboard_set", (str(sample_file.resolve()),)) in drv.recorded_actions
     assert ("click", (350, 110)) in drv.recorded_actions
+
+
+def test_dpapi_secret_store_roundtrip(tmp_path: Path) -> None:
+    from winrobo.core.secrets import SecretStore
+
+    store = SecretStore(tmp_path / "secrets.json")
+    store.set_secret("erp_pass", "SuperSecret!123")
+    raw_text = (tmp_path / "secrets.json").read_text(encoding="utf-8")
+    assert "SuperSecret!123" not in raw_text  # must be encrypted on disk
+    assert store.get_secret("erp_pass") == "SuperSecret!123"
+    assert store.list_secrets() == ["erp_pass"]
+    assert store.delete_secret("erp_pass") is True
+    assert store.get_secret("erp_pass", "fallback") == "fallback"
+
+
+def test_template_matching_and_wait_for_any(tmp_path: Path) -> None:
+    from PIL import ImageDraw
+
+    bg = Image.new("RGB", (200, 160), (240, 240, 240))
+    draw = ImageDraw.Draw(bg)
+    draw.rectangle((60, 40, 100, 80), fill=(30, 120, 220), outline=(10, 10, 10), width=2)
+    draw.line((65, 45, 95, 75), fill=(255, 255, 255), width=3)
+
+    tpl_path = tmp_path / "icon.png"
+    bg.crop((60, 40, 100, 80)).save(tpl_path)
+
+    shot = CapturedScreen(image=bg, left=10, top=20, width=200, height=160)
+    ref, _ = _make_fake_window()
+    drv = InputDriver(dry_run=True)
+    resolver = HybridElementResolver(capture_fn=lambda _w: shot, save_debug_on_failure=False)
+    bot = Robot(resolver=resolver, input_driver=drv)
+    win = Window(bot, ref)
+
+    res = win.click_image(tpl_path, threshold=0.9, timeout=1.0)
+    # Absolute center = (10 + 60 + 20, 20 + 40 + 20) = (90, 80)
+    assert res.center == (90, 80)
+    assert drv.recorded_actions == [("click", (90, 80))]
+
+    matched, elem = win.wait_for_any(["存在しない要素", "保存"], mode="native", timeout=1.0)
+    assert matched == "保存"
+    assert elem.label == "保存"
+
+
+def test_recorder_smart_control_type_scroll_drag_and_sleeps() -> None:
+    from winrobo.recorder.codegen import generate_winrobo_script
+    from winrobo.recorder.hook import RecordedEvent
+
+    events = [
+        RecordedEvent(kind="click", timestamp=1.0, window_title="App", element_name="設定", control_type="TabItem"),
+        RecordedEvent(kind="click", timestamp=2.5, window_title="App", element_name="自動保存", control_type="CheckBox"),
+        RecordedEvent(kind="scroll", timestamp=2.6, window_title="App", scroll_clicks=-2),
+        RecordedEvent(kind="scroll", timestamp=2.8, window_title="App", scroll_clicks=-3),
+        RecordedEvent(kind="drag", timestamp=3.0, window_title="App", abs_x=10, abs_y=20, end_x=110, end_y=120),
+        RecordedEvent(kind="click", timestamp=3.2, window_title="App", element_name="保存", control_type="Button"),
+    ]
+    code = generate_winrobo_script(events, insert_sleeps=True, min_sleep_seconds=1.0)
+    assert "win.select_tab('設定')" in code
+    assert "wr.sleep(1.5)" in code
+    assert "win.toggle('自動保存')" in code
+    assert "win.scroll(-5)" in code
+    assert "win.drag((10, 20), (110, 120))" in code
+    assert "win.click('保存', control_type='Button')" in code
+
+
+def test_runner_timeout_and_scheduler_job_edit_and_run_now(tmp_path: Path) -> None:
+    from winrobo.core.runner import ScriptProcessRunner
+
+    runner = ScriptProcessRunner(data_dir=tmp_path)
+    res = runner.run_code("import time; time.sleep(10)", timeout_seconds=0.4)
+    assert res.success is False
+    assert "timed out" in res.error.lower()
+
+    store = WorkspaceStore(tmp_path)
+    script = store.save_script("QuickJob", "print('RUN_NOW_OK')")
+    engine = SchedulerEngine(store)
+    from winrobo.scheduler.store import JobRecord
+
+    job = store.save_job(
+        JobRecord(
+            id="job1",
+            name="TestJob",
+            script_id=script.id,
+            trigger_type="time",
+            trigger_config={"schedule_kind": "interval", "seconds": 60},
+            timeout_seconds=5.0,
+        )
+    )
+    rec = engine.run_job_now(job.id)
+    assert rec is not None
+    assert rec.success is True
+    assert rec.trigger_type == "manual_test"
+    assert "RUN_NOW_OK" in rec.stdout
+
 
 
 

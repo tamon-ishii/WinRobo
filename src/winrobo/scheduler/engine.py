@@ -37,6 +37,7 @@ class SchedulerEngine:
         self.store = store
         self.registry = registry or create_default_trigger_registry()
         self._runner = ScriptProcessRunner(entry_script=entry_script, data_dir=store.data_dir)
+        self._custom_executor = executor is not None
         self._executor = executor or self._default_execute
         self._on_log = on_log
         self._on_history = on_history
@@ -107,6 +108,7 @@ class SchedulerEngine:
         script_id: str | None = None,
         script_name: str = "Untitled",
         log_callback: Callable[[str], None] | None = None,
+        timeout_seconds: float = 0.0,
     ) -> ScriptRunResult:
         """Execute a script manually with the same single-flight lock and history recording as scheduled jobs."""
         started_at = datetime.now(timezone.utc).isoformat()
@@ -114,7 +116,11 @@ class SchedulerEngine:
             with self._lock:
                 self._busy = True
             try:
-                res = self._runner.run_code(code, log_callback=log_callback or self._on_log)
+                res = self._runner.run_code(
+                    code,
+                    log_callback=log_callback or self._on_log,
+                    timeout_seconds=timeout_seconds,
+                )
             finally:
                 with self._lock:
                     self._busy = False
@@ -138,6 +144,14 @@ class SchedulerEngine:
         if self._on_history:
             self._on_history(rec)
         return res
+
+    def run_job_now(self, job_id: str) -> RunHistoryRecord | None:
+        """Immediately execute a saved job once (for testing from GUI/CLI)."""
+        job = next((j for j in self.store.list_jobs() if j.id == job_id), None)
+        if job is None:
+            return None
+        ev = TriggerEvent(job_id=job.id, trigger_type="manual_test")
+        return self._execute_job(job, ev)
 
     def _stop_all_triggers(self) -> None:
         with self._lock:
@@ -222,7 +236,7 @@ class SchedulerEngine:
             finally:
                 self._queue.task_done()
 
-    def _execute_job(self, job: JobRecord, event: TriggerEvent) -> None:
+    def _execute_job(self, job: JobRecord, event: TriggerEvent) -> RunHistoryRecord:
         script = self.store.get_script(job.script_id)
         started_at = datetime.now(timezone.utc).isoformat()
         if script is None:
@@ -241,7 +255,7 @@ class SchedulerEngine:
             self.store.append_history(rec)
             if self._on_history:
                 self._on_history(rec)
-            return
+            return rec
 
         with self._exec_lock:
             with self._lock:
@@ -249,7 +263,14 @@ class SchedulerEngine:
             try:
                 if self._on_log:
                     self._on_log(f"[scheduler] Running '{script.name}' (trigger={event.trigger_type})")
-                res = self._executor(script, self._on_log)
+                if self._custom_executor:
+                    res = self._executor(script, self._on_log)
+                else:
+                    res = self._runner.run_code(
+                        script.code,
+                        log_callback=self._on_log,
+                        timeout_seconds=job.timeout_seconds,
+                    )
                 rec = RunHistoryRecord(
                     id=uuid.uuid4().hex[:10],
                     job_id=job.id,
@@ -268,6 +289,7 @@ class SchedulerEngine:
                 self.store.append_history(rec)
                 if self._on_history:
                     self._on_history(rec)
+                return rec
             finally:
                 with self._lock:
                     self._busy = False

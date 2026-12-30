@@ -260,6 +260,123 @@ class Window:
                 raise ElementNotFoundError(f"Element {target!r} remained visible after {timeout}s")
             time.sleep(poll_interval)
 
+    def wait_for_any(
+        self,
+        targets: Sequence[str],
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 10.0,
+        control_type: str | None = None,
+        poll_interval: float = 0.2,
+    ) -> tuple[str, ResolvedElement]:
+        """Wait until any one of `targets` appears and return (matched_target, ResolvedElement)."""
+        items = [str(t) for t in targets if str(t).strip()]
+        if not items:
+            raise ValueError("targets must not be empty")
+        start = time.monotonic()
+        deadline = start + max(0.0, timeout)
+        while True:
+            self._robot._check_cancelled()
+            for tgt in items:
+                try:
+                    resolved = self._robot.resolver.resolve(
+                        self._ref,
+                        tgt,
+                        mode=mode,
+                        timeout=0.0,
+                        control_type=control_type,
+                        cancel_check=self._robot.is_cancelled,
+                    )
+                    self._robot._emit_step(
+                        action="wait_for_any",
+                        target=tgt,
+                        backend=resolved.backend,
+                        duration_ms=int((time.monotonic() - start) * 1000),
+                        success=True,
+                        detail=f"matched={tgt!r}",
+                    )
+                    return (tgt, resolved)
+                except ElementNotFoundError:
+                    continue
+            if time.monotonic() >= deadline:
+                raise ElementNotFoundError(
+                    f"None of {items!r} appeared within {timeout}s (mode={mode})"
+                )
+            time.sleep(min(poll_interval, max(0.01, deadline - time.monotonic())))
+
+    def find_image(
+        self,
+        template_path: str | Path,
+        *,
+        threshold: float = 0.85,
+        timeout: float = 5.0,
+        poll_interval: float = 0.2,
+    ) -> ResolvedElement:
+        """Locate a template image inside this window via OpenCV template matching."""
+        from winrobo.vision.template_match import find_template
+
+        start = time.monotonic()
+        deadline = start + max(0.0, timeout)
+        while True:
+            self._robot._check_cancelled()
+            shot = self._robot.resolver._capture_fn(self._ref)
+            vis = find_template(shot.image, template_path, threshold=threshold, offset=shot.offset)
+            if vis is not None:
+                res = ResolvedElement(
+                    label=vis.label,
+                    backend="vision",
+                    bbox=vis.bbox,
+                    center=vis.center,
+                    confidence=vis.confidence,
+                    detail=f"template:{vis.confidence:.3f}",
+                )
+                self._robot._emit_step(
+                    action="find_image",
+                    target=str(template_path),
+                    backend="vision",
+                    duration_ms=int((time.monotonic() - start) * 1000),
+                    success=True,
+                    detail=res.detail,
+                )
+                return res
+            if time.monotonic() >= deadline:
+                raise ElementNotFoundError(
+                    f"Template image {template_path!r} not found (threshold={threshold}, timeout={timeout}s)"
+                )
+            time.sleep(min(poll_interval, max(0.01, deadline - time.monotonic())))
+
+    def wait_for_image(
+        self,
+        template_path: str | Path,
+        *,
+        threshold: float = 0.85,
+        timeout: float = 10.0,
+    ) -> ResolvedElement:
+        """Wait until a template image appears inside this window."""
+        return self.find_image(template_path, threshold=threshold, timeout=timeout)
+
+    def click_image(
+        self,
+        template_path: str | Path,
+        *,
+        threshold: float = 0.85,
+        timeout: float = 5.0,
+    ) -> ResolvedElement:
+        """Find a template image inside this window and click its center."""
+        start = time.monotonic()
+        res = self.find_image(template_path, threshold=threshold, timeout=timeout)
+        cx, cy = res.center
+        self._robot.input_driver.click(cx, cy)
+        self._robot._emit_step(
+            action="click_image",
+            target=str(template_path),
+            backend="vision",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"{res.detail} @ ({cx},{cy})",
+        )
+        return res
+
     def paste(
         self,
         text: str,

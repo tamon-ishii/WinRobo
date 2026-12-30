@@ -148,6 +148,7 @@ class ScriptProcessRunner:
         self.data_dir = Path(data_dir) if data_dir is not None else None
         self._proc: subprocess.Popen[str] | None = None
         self._cancelled = False
+        self._timed_out = False
         self._lock = threading.Lock()
 
     def cancel(self) -> None:
@@ -170,6 +171,7 @@ class ScriptProcessRunner:
         *,
         log_callback: Callable[[str], None] | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
+        timeout_seconds: float = 0.0,
     ) -> ScriptRunResult:
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".py", prefix="winrobo_run_", delete=False, encoding="utf-8"
@@ -177,7 +179,12 @@ class ScriptProcessRunner:
             tmp.write(code)
             tmp_path = Path(tmp.name)
         try:
-            return self.run_file(tmp_path, log_callback=log_callback, step_callback=step_callback)
+            return self.run_file(
+                tmp_path,
+                log_callback=log_callback,
+                step_callback=step_callback,
+                timeout_seconds=timeout_seconds,
+            )
         finally:
             try:
                 tmp_path.unlink(missing_ok=True)
@@ -190,10 +197,12 @@ class ScriptProcessRunner:
         *,
         log_callback: Callable[[str], None] | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
+        timeout_seconds: float = 0.0,
     ) -> ScriptRunResult:
         start = time.monotonic()
         with self._lock:
             self._cancelled = False
+            self._timed_out = False
         cmd = build_worker_command(script_path, self.entry_script)
         stdout_lines: list[str] = []
         stderr_lines: list[str] = []
@@ -215,6 +224,17 @@ class ScriptProcessRunner:
         )
         with self._lock:
             self._proc = proc
+
+        timer: threading.Timer | None = None
+        if timeout_seconds and timeout_seconds > 0:
+            def _on_timeout() -> None:
+                with self._lock:
+                    self._timed_out = True
+                self.cancel()
+
+            timer = threading.Timer(float(timeout_seconds), _on_timeout)
+            timer.daemon = True
+            timer.start()
 
         def _read_stderr() -> None:
             assert proc.stderr is not None
@@ -250,17 +270,23 @@ class ScriptProcessRunner:
                     log_callback(line.rstrip())
 
         exit_code = proc.wait()
+        if timer is not None:
+            timer.cancel()
         err_thread.join(timeout=2.0)
 
         with self._lock:
             cancelled = self._cancelled
+            timed_out = self._timed_out
             self._proc = None
 
         stderr_text = "".join(stderr_lines)
         stdout_text = "".join(stdout_lines)
-        success = (exit_code == 0) and not cancelled
+        success = (exit_code == 0) and not cancelled and not timed_out
         error = ""
-        if cancelled:
+        if timed_out:
+            error = f"Execution timed out after {timeout_seconds}s"
+            cancelled = False
+        elif cancelled:
             error = "Execution cancelled"
         elif exit_code != 0:
             error = stderr_text.strip().splitlines()[-1] if stderr_text.strip() else f"Exit code {exit_code}"

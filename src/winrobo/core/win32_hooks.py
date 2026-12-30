@@ -19,7 +19,9 @@ WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
 WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
 WM_RBUTTONDOWN = 0x0204
+WM_MOUSEWHEEL = 0x020A
 
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -180,10 +182,14 @@ class Win32InputHookListener:
         self,
         *,
         on_click: Callable[[int, int, str], None] | None = None,
+        on_mouse_up: Callable[[int, int, str], None] | None = None,
+        on_wheel: Callable[[int, int, int], None] | None = None,
         on_key_down: Callable[[str | None, str | None], None] | None = None,
         on_key_up: Callable[[str], None] | None = None,
     ) -> None:
         self._on_click = on_click
+        self._on_mouse_up = on_mouse_up
+        self._on_wheel = on_wheel
         self._on_key_down = on_key_down
         self._on_key_up = on_key_up
         self._thread: threading.Thread | None = None
@@ -226,14 +232,29 @@ class Win32InputHookListener:
         self._thread_id = int(kernel32.GetCurrentThreadId())
 
         def _mouse_cb(n_code: int, w_param: int, l_param: int) -> int:
-            if n_code >= 0 and self._on_click is not None:
-                if w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN):
+            if n_code >= 0:
+                if w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN) and self._on_click is not None:
                     info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                     btn = "right" if w_param == WM_RBUTTONDOWN else "left"
                     try:
                         self._on_click(int(info.pt.x), int(info.pt.y), btn)
                     except Exception:
                         pass
+                elif w_param == WM_LBUTTONUP and self._on_mouse_up is not None:
+                    info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                    try:
+                        self._on_mouse_up(int(info.pt.x), int(info.pt.y), "left")
+                    except Exception:
+                        pass
+                elif w_param == WM_MOUSEWHEEL and self._on_wheel is not None:
+                    info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                    raw_delta = ctypes.c_short((int(info.mouseData) >> 16) & 0xFFFF).value
+                    clicks = int(round(raw_delta / 120.0))
+                    if clicks != 0:
+                        try:
+                            self._on_wheel(int(info.pt.x), int(info.pt.y), clicks)
+                        except Exception:
+                            pass
             return int(user32.CallNextHookEx(None, n_code, w_param, l_param))
 
         def _kb_cb(n_code: int, w_param: int, l_param: int) -> int:

@@ -108,6 +108,8 @@ def package_dist_zip(
         "- WinRobo.exe を起動するとタスクトレイ常駐 GUI が開きます。\n"
         "- WinRobo.exe --minimized でトレイ最小化起動できます。\n"
         "- WinRobo.exe --run-script <script.py> [--json] で外部 Python スクリプトを内蔵 exec() で実行できます。\n"
+        "- WinRobo.exe --inspect-ui --window <title> --json で UIA UIMap / ボタン一覧を取得できます。\n"
+        "- WinRobo.exe --mcp でローカル stdio MCP サーバーとして起動できます。\n"
         "- WinRobo.exe --ai-manual で AI スクリプト実装マニュアルを表示できます。\n"
         "- WinRobo.exe --licenses または同梱の THIRD_PARTY_LICENSES.txt でサードパーティ OSS ライセンスを確認できます。\n"
     )
@@ -148,10 +150,12 @@ def run_exe_smoke_test(exe_path: Path) -> None:
             "import winrobo as wr\n"
             "from PIL import Image\n"
             "from pywinauto import Desktop\n"
+            "from winrobo.mcp_server import handle_mcp_request\n"
             "from winrobo.vision.ocr_engine import RapidOcrEngine\n"
             "wins = Desktop(backend='uia').windows()\n"
             "ocr_res = RapidOcrEngine().recognize(Image.new('RGB', (64, 32)))\n"
-            f"pathlib.Path({str(marker)!r}).write_text(json.dumps({{'ok': True, 'ver': wr.__version__, 'windows': len(wins), 'ocr': isinstance(ocr_res, list)}}), encoding='utf-8')\n"
+            "mcp_ok = handle_mcp_request({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}) is not None\n"
+            f"pathlib.Path({str(marker)!r}).write_text(json.dumps({{'ok': True, 'ver': wr.__version__, 'windows': len(wins), 'ocr': isinstance(ocr_res, list), 'mcp': mcp_ok}}), encoding='utf-8')\n"
             "print('NUITKA_EXEC_SMOKE_OK')\n",
             encoding="utf-8",
         )

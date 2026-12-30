@@ -76,3 +76,14 @@ class WinRoboTrayIcon(QSystemTrayIcon):
 
     def set_scheduler_paused(self, paused: bool) -> None:
         self.act_pause.setText("スケジューラを再開" if paused else "スケジューラを一時停止")
+
+    def notify(self, title: str, message: str, *, is_error: bool = False) -> None:
+        icon = (
+            QSystemTrayIcon.MessageIcon.Warning
+            if is_error
+            else QSystemTrayIcon.MessageIcon.Information
+        )
+        try:
+            self.showMessage(title, message, icon, 4000)
+        except Exception:
+            pass

@@ -56,6 +56,7 @@ class JobRecord:
     trigger_type: str = "time"
     trigger_config: dict[str, Any] = field(default_factory=dict)
     concurrency_policy: str = "queue"  # "queue" | "skip"
+    timeout_seconds: float = 0.0  # 0 = no timeout
 
 
 @dataclass

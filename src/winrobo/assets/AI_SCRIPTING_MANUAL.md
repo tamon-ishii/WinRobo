@@ -52,8 +52,11 @@
 
 ### 待機・画面読み取り（ローカル ONNX OCR）・ファイル保存
 - `win.wait_for(target, mode="auto", timeout=10.0)` — 要素出現まで待機
+- `win.wait_for_any(["完了", "エラー"], mode="auto", timeout=10.0) -> (matched, elem)` — 複数候補のうち最初に出現した要素を返す
 - `win.wait_until_gone(target, mode="auto", timeout=10.0)` — 要素消滅まで待機
 - `win.exists(target, mode="auto", timeout=1.0) -> bool`
+- `win.find_image(path, threshold=0.85, timeout=5.0)` / `win.wait_for_image(...)` / `win.click_image(...)` — OpenCV テンプレートマッチによる高速画像検出・クリック
+- `wr.set_secret(name, value)` / `wr.get_secret(name, default=None)` / `wr.delete_secret(name)` / `wr.list_secrets()` — Windows DPAPI によるローカル暗号化シークレット管理（パスワードの平文ハードコード回避）
 - `win.ui_map(control_type=None, include_unnamed=False) -> list[dict]` — ウィンドウ内の UIA 要素（UIMap：`label`, `control_type`, `automation_id`, `bbox`, `center`, `enabled`）を一覧取得
 - `win.list_buttons() -> list[dict]` — ウィンドウ内の UIA ボタン（`control_type="Button"`）を一覧取得
 - `win.read_texts() -> list[str]` — ウィンドウ内の全テキストをローカル ONNX OCR で取得

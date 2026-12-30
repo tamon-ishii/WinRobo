@@ -12,7 +12,7 @@ from winrobo.recorder.inspector import ElementSnapshot, inspect_point
 
 @dataclass(frozen=True)
 class RecordedEvent:
-    kind: Literal["click", "right_click", "char", "key"]
+    kind: Literal["click", "right_click", "char", "key", "scroll", "drag"]
     timestamp: float
     window_title: str = ""
     hwnd: int = 0
@@ -24,6 +24,9 @@ class RecordedEvent:
     rel_y: int = 0
     key: str = ""
     vision_label: str = ""
+    end_x: int = 0
+    end_y: int = 0
+    scroll_clicks: int = 0
 
 
 _MODIFIER_ALIASES: dict[str, str] = {
@@ -66,6 +69,7 @@ class ActionRecorder:
         self._paused = False
         self._active_modifiers: set[str] = set()
         self._hook_listener: Any = None
+        self._last_left_down: tuple[int, int, float] | None = None
 
     @property
     def is_recording(self) -> bool:
@@ -112,6 +116,63 @@ class ActionRecorder:
         )
         with self._lock:
             self._events.append(ev)
+        if self._on_event:
+            self._on_event(ev)
+        return ev
+
+    def record_mouse_scroll(self, x: int, y: int, clicks: int) -> RecordedEvent | None:
+        if not self._recording or self._paused or clicks == 0:
+            return None
+        snap = self._inspector(int(x), int(y))
+        if self._is_excluded(snap.hwnd, snap.window_title):
+            return None
+        ev = RecordedEvent(
+            kind="scroll",
+            timestamp=time.monotonic(),
+            window_title=snap.window_title,
+            hwnd=snap.hwnd,
+            abs_x=snap.abs_x,
+            abs_y=snap.abs_y,
+            scroll_clicks=int(clicks),
+        )
+        with self._lock:
+            self._events.append(ev)
+        if self._on_event:
+            self._on_event(ev)
+        return ev
+
+    def record_mouse_drag(
+        self, x1: int, y1: int, x2: int, y2: int
+    ) -> RecordedEvent | None:
+        if not self._recording or self._paused:
+            return None
+        snap = self._inspector(int(x1), int(y1))
+        if self._is_excluded(snap.hwnd, snap.window_title):
+            return None
+        ev = RecordedEvent(
+            kind="drag",
+            timestamp=time.monotonic(),
+            window_title=snap.window_title,
+            hwnd=snap.hwnd,
+            element_name=snap.element_name,
+            control_type=snap.control_type,
+            abs_x=int(x1),
+            abs_y=int(y1),
+            end_x=int(x2),
+            end_y=int(y2),
+            vision_label=snap.vision_label,
+        )
+        with self._lock:
+            # Replace the preceding left-click at (x1, y1) with this drag event if present
+            if (
+                self._events
+                and self._events[-1].kind == "click"
+                and self._events[-1].abs_x == int(x1)
+                and self._events[-1].abs_y == int(y1)
+            ):
+                self._events[-1] = ev
+            else:
+                self._events.append(ev)
         if self._on_event:
             self._on_event(ev)
         return ev
@@ -165,7 +226,19 @@ class ActionRecorder:
         from winrobo.core.win32_hooks import Win32InputHookListener
 
         def _on_click(x: int, y: int, btn: str) -> None:
+            if btn == "left":
+                self._last_left_down = (x, y, time.monotonic())
             self.record_mouse_click(x, y, button=btn)
+
+        def _on_mouse_up(x: int, y: int, btn: str) -> None:
+            if btn == "left" and self._last_left_down is not None:
+                x1, y1, _t1 = self._last_left_down
+                self._last_left_down = None
+                if abs(x - x1) >= 12 or abs(y - y1) >= 12:
+                    self.record_mouse_drag(x1, y1, x, y)
+
+        def _on_wheel(x: int, y: int, clicks: int) -> None:
+            self.record_mouse_scroll(x, y, clicks)
 
         def _on_key_down(ch: str | None, name: str | None) -> None:
             if name:
@@ -181,8 +254,11 @@ class ActionRecorder:
                 self._active_modifiers.discard(mod)
 
         self._active_modifiers.clear()
+        self._last_left_down = None
         self._hook_listener = Win32InputHookListener(
             on_click=_on_click,
+            on_mouse_up=_on_mouse_up,
+            on_wheel=_on_wheel,
             on_key_down=_on_key_down,
             on_key_up=_on_key_up,
         )

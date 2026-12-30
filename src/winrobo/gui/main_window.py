@@ -224,9 +224,15 @@ class WinRoboMainWindow(BaseMainWindow):
     def _on_settings_saved(self, settings: AppSettings) -> None:
         self.app_settings = settings
 
-    def _on_scheduler_history(self, _rec: RunHistoryRecord) -> None:
+    def _on_scheduler_history(self, rec: RunHistoryRecord) -> None:
         self.logs_view.refresh_history()
         self.schedule_view.refresh()
+        if rec.trigger_type != "manual" and not rec.skipped and not rec.success and not rec.cancelled:
+            self.tray.notify(
+                f"WinRobo ジョブ失敗: {rec.script_name}",
+                rec.error or f"Exit code {rec.exit_code}",
+                is_error=True,
+            )
 
     def show_and_raise(self) -> None:
         self.showNormal()
