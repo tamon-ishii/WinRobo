@@ -23,7 +23,7 @@
 - `win = wr.window(title, timeout=5.0, regex=False)` — 表示中のウィンドウ（モーダル子ダイアログ含む）を取得
 - `win = wr.launch(command, title=None, timeout=10.0)` — アプリを起動し、必要ならウィンドウ出現まで待機（リスト／文字列で引数指定可・自動終了なし）
 - `wr.list_windows() -> list[dict]` — 現在表示中のウィンドウ一覧（`hwnd`, `title`）を取得
-- `win.focus()` / `win.close()`
+- `win.focus()` / `win.close()` / `win.maximize()` / `win.minimize()` / `win.restore()` / `win.move_resize(x, y, width, height)`
 
 ### クリック・入力・キーボード
 - `win.click(target, mode="auto", timeout=5.0, retries=1, verify_appear=None, verify_gone=None)`
@@ -32,20 +32,35 @@
   - `retries` + `verify_appear` / `verify_gone`: クリック後に期待要素が出現／消滅するまで自動リトライ
 - `win.double_click(target, mode="auto", timeout=5.0)`
 - `win.right_click(target, mode="auto", timeout=5.0)`
+- `win.select(target, option, mode="auto", timeout=5.0)` — コンボボックス／ドロップダウンから項目を選択（UIA `select()` 優先 → 展開＋`ListItem` クリック → 非 UIA は ONNX 視覚認識フォールバック）
+- `win.set_checked(target, checked=True, mode="auto", timeout=5.0) -> bool` — チェックボックス／トグルボタンを指定状態（ON/OFF）に確実に切り替え（UIA で既に一致している場合はクリックをスキップ）
+- `win.is_checked(target, control_type=None, timeout=5.0) -> bool` — チェックボックス／トグルボタン／ラジオボタンの現在の ON/OFF 状態を UIA から取得
+- `win.toggle(target, mode="auto", timeout=5.0) -> bool | None` — チェックボックス／トグルボタンの状態を反転
+- `win.select_tab(tab_name, mode="auto", timeout=5.0)` — タブ (`TabItem`) を切り替え
+- `win.menu_select("ファイル->エクスポート->CSV", separator="->")` — 階層メニューを順にクリック
+- `win.expand_tree("親->子->項目", separator="->", click_leaf=True)` — ツリー (`TreeItem`) を展開して対象項目を選択
+- `win.set_slider(target, value)` / `win.get_slider(target) -> float` — スライダー／スピンボックスの値を UIA `RangeValuePattern` で直接設定・取得
+- `win.read_table_cell(row, col, table=None) -> str` / `win.click_table_cell(row, col, table=None)` — UIA テーブル／グリッドの `(row, col)` セルを取得・クリック
+- `win.get_value(target, control_type=None, timeout=5.0) -> str` — UIA 入力欄・コンボボックスの現在値／選択中テキストを取得
 - `win.type_text(text, target=None, mode="auto", timeout=5.0, clear=False)` — Unicode 直接入力（`target` にはラベル文字列・任意座標 `(x, y)`・省略時はフォーカス中位置を指定可）
 - `win.paste(text, target=None, mode="auto", timeout=5.0, clear=False)` — クリップボード経由の高速貼り付け（日本語・複数行推奨、`target` にはラベル文字列・任意座標 `(x, y)`・省略可）
 - `win.press(key_combo)` — 例: `"enter"`, `"tab"`, `"esc"`, `"ctrl+s"`, `"ctrl+c"`, `"alt+f4"`
 - `win.drag(source, destination, mode="auto", timeout=5.0, duration=0.25)` — ドラッグ＆ドロップ
-- `win.scroll(clicks, target=None, mode="auto", timeout=5.0)` — マウスホイール（正=上、負=下）
+- `win.scroll(clicks, target=None, mode="auto", timeout=5.0)` — 縦スクロール（正=上、負=下）
+- `win.hscroll(clicks, target=None, mode="auto", timeout=5.0)` — 横スクロール（正=右、負=左）
+- `win.scroll_until_visible(target, clicks=-3, max_scrolls=10)` — 目的要素が表示されるまで自動スクロール
 
 ### 待機・画面読み取り（ローカル ONNX OCR）・ファイル保存
 - `win.wait_for(target, mode="auto", timeout=10.0)` — 要素出現まで待機
 - `win.wait_until_gone(target, mode="auto", timeout=10.0)` — 要素消滅まで待機
 - `win.exists(target, mode="auto", timeout=1.0) -> bool`
+- `win.ui_map(control_type=None, include_unnamed=False) -> list[dict]` — ウィンドウ内の UIA 要素（UIMap：`label`, `control_type`, `automation_id`, `bbox`, `center`, `enabled`）を一覧取得
+- `win.list_buttons() -> list[dict]` — ウィンドウ内の UIA ボタン（`control_type="Button"`）を一覧取得
 - `win.read_texts() -> list[str]` — ウィンドウ内の全テキストをローカル ONNX OCR で取得
 - `win.read_text(pattern=None, timeout=5.0) -> str` — 正規表現に一致する動的テキスト（OTP・番号等）を抽出
 - `dest = wr.unique_path(directory, stem, suffix=".txt") -> Path` — 既存ファイルと重複しない保存先パスを生成
 - `win.save_file_dialog(target_path, dialog_title=None, timeout=10.0) -> Path` — Windows 標準「名前を付けて保存」ダイアログ操作
+- `win.open_file_dialog(target_path, dialog_title=None, timeout=10.0) -> Path` — Windows 標準「ファイルを開く」ダイアログ操作
 - `wr.clipboard_set(text)` / `wr.clipboard_get() -> str`
 - `wr.retry(fn, attempts=3, delay=0.5)` — 任意の処理を指定回数リトライ
 - `wr.sleep(seconds)` — 中断シグナル対応スリープ
@@ -61,9 +76,13 @@
 WinRobo.exe --ai-manual
 WinRobo.exe --export-ai-manual .\winrobo_manual.md
 
-# 2. 現在のウィンドウ一覧・画面上の UI 要素を確認する
+# 2. 現在のウィンドウ一覧・UIMap（ボタン等）・画面上の視覚要素を確認する
 WinRobo.exe --list-windows --json
-WinRobo.exe --inspect-screen --window "対象アプリ" --json
+WinRobo.exe --inspect-ui --window "対象アプリ" --control-type Button --json
+WinRobo.exe --inspect-screen --window "対象アプリ" --include-ui --json
+
+# 6. ローカル stdio MCP サーバーとして起動する（外部 AI クライアント連携用）
+WinRobo.exe --mcp
 
 # 3. 作成したスクリプトを構文チェックする（実行しない）
 WinRobo.exe --check-script .\my_task.py --json

@@ -36,13 +36,14 @@ class SchedulerEngine:
     ) -> None:
         self.store = store
         self.registry = registry or create_default_trigger_registry()
-        self._runner = ScriptProcessRunner(entry_script=entry_script)
+        self._runner = ScriptProcessRunner(entry_script=entry_script, data_dir=store.data_dir)
         self._executor = executor or self._default_execute
         self._on_log = on_log
         self._on_history = on_history
 
         self._triggers: dict[str, BaseTrigger] = {}
         self._lock = threading.Lock()
+        self._exec_lock = threading.Lock()
         self._queue: queue.Queue[tuple[JobRecord, TriggerEvent] | None] = queue.Queue()
         self._worker: threading.Thread | None = None
         self._running = False
@@ -98,6 +99,45 @@ class SchedulerEngine:
 
     def cancel_current(self) -> None:
         self._runner.cancel()
+
+    def run_manual(
+        self,
+        code: str,
+        *,
+        script_id: str | None = None,
+        script_name: str = "Untitled",
+        log_callback: Callable[[str], None] | None = None,
+    ) -> ScriptRunResult:
+        """Execute a script manually with the same single-flight lock and history recording as scheduled jobs."""
+        started_at = datetime.now(timezone.utc).isoformat()
+        with self._exec_lock:
+            with self._lock:
+                self._busy = True
+            try:
+                res = self._runner.run_code(code, log_callback=log_callback or self._on_log)
+            finally:
+                with self._lock:
+                    self._busy = False
+
+        rec = RunHistoryRecord(
+            id=uuid.uuid4().hex[:10],
+            job_id=None,
+            script_id=script_id,
+            script_name=script_name or "Untitled",
+            trigger_type="manual",
+            started_at=started_at,
+            finished_at=datetime.now(timezone.utc).isoformat(),
+            success=res.success,
+            cancelled=res.cancelled,
+            exit_code=res.exit_code,
+            error=res.error,
+            stdout=res.stdout,
+            stderr=res.stderr,
+        )
+        self.store.append_history(rec)
+        if self._on_history:
+            self._on_history(rec)
+        return res
 
     def _stop_all_triggers(self) -> None:
         with self._lock:
@@ -203,30 +243,31 @@ class SchedulerEngine:
                 self._on_history(rec)
             return
 
-        with self._lock:
-            self._busy = True
-        try:
-            if self._on_log:
-                self._on_log(f"[scheduler] Running '{script.name}' (trigger={event.trigger_type})")
-            res = self._executor(script, self._on_log)
-            rec = RunHistoryRecord(
-                id=uuid.uuid4().hex[:10],
-                job_id=job.id,
-                script_id=script.id,
-                script_name=script.name,
-                trigger_type=event.trigger_type,
-                started_at=started_at,
-                finished_at=datetime.now(timezone.utc).isoformat(),
-                success=res.success,
-                cancelled=res.cancelled,
-                exit_code=res.exit_code,
-                error=res.error,
-                stdout=res.stdout,
-                stderr=res.stderr,
-            )
-            self.store.append_history(rec)
-            if self._on_history:
-                self._on_history(rec)
-        finally:
+        with self._exec_lock:
             with self._lock:
-                self._busy = False
+                self._busy = True
+            try:
+                if self._on_log:
+                    self._on_log(f"[scheduler] Running '{script.name}' (trigger={event.trigger_type})")
+                res = self._executor(script, self._on_log)
+                rec = RunHistoryRecord(
+                    id=uuid.uuid4().hex[:10],
+                    job_id=job.id,
+                    script_id=script.id,
+                    script_name=script.name,
+                    trigger_type=event.trigger_type,
+                    started_at=started_at,
+                    finished_at=datetime.now(timezone.utc).isoformat(),
+                    success=res.success,
+                    cancelled=res.cancelled,
+                    exit_code=res.exit_code,
+                    error=res.error,
+                    stdout=res.stdout,
+                    stderr=res.stderr,
+                )
+                self.store.append_history(rec)
+                if self._on_history:
+                    self._on_history(rec)
+            finally:
+                with self._lock:
+                    self._busy = False

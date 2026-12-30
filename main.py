@@ -63,10 +63,31 @@ def main(argv: list[str] | None = None) -> int:
         help="Parse visible UI elements via local ONNX OmniParser/OCR",
     )
     parser.add_argument(
+        "--inspect-ui",
+        action="store_true",
+        help="Inspect native Windows UIA elements (UIMap / buttons) for a window",
+    )
+    parser.add_argument(
+        "--control-type",
+        type=str,
+        default=None,
+        help="Filter UIA control_type for --inspect-ui (e.g. Button, Edit, MenuItem)",
+    )
+    parser.add_argument(
+        "--include-ui",
+        action="store_true",
+        help="Also include native UIA elements in --inspect-screen output",
+    )
+    parser.add_argument(
         "--window",
         type=str,
         default=None,
-        help="Target window title for --inspect-screen",
+        help="Target window title for --inspect-screen or --inspect-ui",
+    )
+    parser.add_argument(
+        "--mcp",
+        action="store_true",
+        help="Run WinRobo as a local stdio MCP (Model Context Protocol) server",
     )
     parser.add_argument(
         "--json",

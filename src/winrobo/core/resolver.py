@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,9 @@ class HybridElementResolver:
             raise ValueError(f"Invalid detection mode: {mode!r}")
 
         deadline = time.monotonic() + max(0.0, timeout)
+        last_frame_digest: bytes | None = None
+        last_shot: CapturedScreen | None = None
+        last_elements = []
         while True:
             if cancel_check and cancel_check():
                 raise ExecutionCancelledError("Execution cancelled while resolving element")
@@ -91,19 +95,31 @@ class HybridElementResolver:
                     )
 
             # 2. Local ONNX OmniParser fallback (when mode is "auto" or "vision")
-            last_shot: CapturedScreen | None = None
-            last_elements = []
             if mode in ("auto", "vision"):
-                last_shot = self._capture_fn(window)
-                if hasattr(self.vision_pipeline, "parse"):
-                    last_elements = self.vision_pipeline.parse(
-                        last_shot.image, offset=last_shot.offset, query=label
-                    )
-                    visual = self.vision_pipeline.select_best(last_elements, label)
+                shot = self._capture_fn(window)
+                frame_digest: bytes | None = None
+                try:
+                    raw_bytes = shot.image.tobytes()
+                    frame_digest = hashlib.blake2b(
+                        raw_bytes, digest_size=16, person=f"{shot.offset}".encode("ascii")[:16]
+                    ).digest()
+                except Exception:
+                    frame_digest = None
+
+                if frame_digest is not None and frame_digest == last_frame_digest:
+                    visual = None
                 else:
-                    visual = self.vision_pipeline.find_element(
-                        last_shot.image, label, offset=last_shot.offset
-                    )
+                    last_frame_digest = frame_digest
+                    last_shot = shot
+                    if hasattr(self.vision_pipeline, "parse"):
+                        last_elements = self.vision_pipeline.parse(
+                            last_shot.image, offset=last_shot.offset, query=label
+                        )
+                        visual = self.vision_pipeline.select_best(last_elements, label)
+                    else:
+                        visual = self.vision_pipeline.find_element(
+                            last_shot.image, label, offset=last_shot.offset
+                        )
                 if visual is not None:
                     return ResolvedElement(
                         label=visual.label,

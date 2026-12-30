@@ -9,13 +9,15 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
+from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.errors import ElementNotFoundError, ExecutionCancelledError
 from winrobo.core.failsafe import is_cursor_in_failsafe_corner
 from winrobo.core.input_driver import InputDriver
 from winrobo.core.native_backend import NativeWindowRef, PywinautoBackend
 from winrobo.core.resolver import DetectionMode, HybridElementResolver, ResolvedElement
+from winrobo.vision.model_manager import OnnxModelManager
 from winrobo.vision.pipeline import OmniParserOnnxPipeline
 
 
@@ -56,6 +58,26 @@ class Window:
     def close(self) -> None:
         self._robot._check_cancelled()
         self._robot.native_backend.close(self._ref)
+
+    def maximize(self) -> Window:
+        self._robot._check_cancelled()
+        self._robot.native_backend.maximize(self._ref)
+        return self
+
+    def minimize(self) -> Window:
+        self._robot._check_cancelled()
+        self._robot.native_backend.minimize(self._ref)
+        return self
+
+    def restore(self) -> Window:
+        self._robot._check_cancelled()
+        self._robot.native_backend.restore(self._ref)
+        return self
+
+    def move_resize(self, x: int, y: int, width: int, height: int) -> Window:
+        self._robot._check_cancelled()
+        self._robot.native_backend.move_resize(self._ref, x, y, width, height)
+        return self
 
     def click(
         self,
@@ -246,6 +268,7 @@ class Window:
         mode: DetectionMode = "auto",
         timeout: float = 5.0,
         clear: bool = False,
+        restore_clipboard: bool = True,
     ) -> None:
         """Paste text via Windows clipboard (fast and reliable for multi-line / Japanese text)."""
         self._robot._check_cancelled()
@@ -258,9 +281,24 @@ class Window:
             self._robot.input_driver.press("ctrl+a")
             self._robot.input_driver.press("backspace")
         start = time.monotonic()
-        self._robot.input_driver.clipboard_set(text)
-        time.sleep(0.02)
-        self._robot.input_driver.press("ctrl+v")
+        prev_clip: str | None = None
+        if restore_clipboard:
+            try:
+                prev_clip = self._robot.input_driver.clipboard_get()
+            except Exception:
+                prev_clip = None
+        try:
+            self._robot.input_driver.clipboard_set(text)
+            time.sleep(0.02)
+            self._robot.input_driver.press("ctrl+v")
+            if restore_clipboard and prev_clip is not None:
+                time.sleep(0.05)
+        finally:
+            if restore_clipboard and prev_clip is not None:
+                try:
+                    self._robot.input_driver.clipboard_set(prev_clip)
+                except Exception:
+                    pass
         self._robot._emit_step(
             action="paste",
             target=str(target or self.title),
@@ -300,6 +338,59 @@ class Window:
             detail=f"clicks={clicks}",
         )
 
+    def hscroll(
+        self,
+        clicks: int,
+        target: str | tuple[int, int] | None = None,
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> None:
+        """Scroll horizontally (positive=right, negative=left) at target or current cursor."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        x: int | None = None
+        y: int | None = None
+        if isinstance(target, tuple):
+            x, y = int(target[0]), int(target[1])
+        elif isinstance(target, str):
+            res = self._robot.resolver.resolve(
+                self._ref, target, mode=mode, timeout=timeout, cancel_check=self._robot.is_cancelled
+            )
+            x, y = res.center
+        self._robot.input_driver.hscroll(clicks, x=x, y=y)
+        self._robot._emit_step(
+            action="hscroll",
+            target=str(target or self.title),
+            backend="input",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"clicks={clicks}",
+        )
+
+    def scroll_until_visible(
+        self,
+        target: str,
+        *,
+        clicks: int = -3,
+        max_scrolls: int = 10,
+        mode: DetectionMode = "auto",
+        control_type: str | None = None,
+        scroll_target: str | tuple[int, int] | None = None,
+    ) -> ResolvedElement:
+        """Scroll repeatedly until `target` becomes visible and return the resolved element."""
+        self._robot._check_cancelled()
+        for step_idx in range(max(0, int(max_scrolls)) + 1):
+            self._robot._check_cancelled()
+            try:
+                return self.wait_for(target, mode=mode, timeout=0.25, control_type=control_type)
+            except ElementNotFoundError:
+                if step_idx >= max_scrolls:
+                    raise
+                self.scroll(clicks, target=scroll_target, mode=mode, timeout=1.0)
+                self._robot.sleep(0.15)
+        raise ElementNotFoundError(f"Element {target!r} not found after {max_scrolls} scrolls")
+
     def drag(
         self,
         source: str | tuple[int, int],
@@ -335,6 +426,550 @@ class Window:
             success=True,
             detail=f"({x1},{y1})->({x2},{y2})",
         )
+
+    def ui_map(
+        self,
+        *,
+        control_type: str | None = None,
+        include_unnamed: bool = False,
+        max_elements: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Return a structured UIA element map (name, control_type, automation_id, bbox, center, enabled)."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        elems = self._robot.native_backend.list_elements(
+            self._ref,
+            control_type=control_type,
+            include_unnamed=include_unnamed,
+            max_elements=max_elements,
+        )
+        items = [e.to_dict() for e in elems]
+        self._robot._emit_step(
+            action="ui_map",
+            target=control_type or self.title,
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"count={len(items)}",
+        )
+        return items
+
+    def list_buttons(self) -> list[dict[str, Any]]:
+        """Return all visible UIA Button elements in this window."""
+        return self.ui_map(control_type="Button")
+
+    def select(
+        self,
+        target: str | tuple[int, int],
+        option: str | int,
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> ResolvedElement | None:
+        """Select an option from a ComboBox / dropdown (native UIA select -> expand+ListItem -> vision fallback)."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+
+        # 1. Try native UIA ComboBox direct select() first
+        if mode in ("auto", "native") and isinstance(target, str):
+            combo_match = self._robot.native_backend.find_element(
+                self._ref, target, control_type="ComboBox"
+            ) or self._robot.native_backend.find_element(self._ref, target)
+            if combo_match is not None:
+                if self._robot.native_backend.select_option(combo_match, option):
+                    res = ResolvedElement(
+                        label=str(option),
+                        backend="native",
+                        bbox=combo_match.bbox,
+                        center=combo_match.center,
+                        confidence=1.0,
+                        native_wrapper=combo_match.wrapper,
+                        detail=f"combobox:select({option!r})",
+                    )
+                    self._robot._emit_step(
+                        action="select",
+                        target=f"{target} -> {option}",
+                        backend="native",
+                        duration_ms=int((time.monotonic() - start) * 1000),
+                        success=True,
+                        detail=res.detail,
+                    )
+                    return res
+
+                # Fallback 1b: expand combo (or click its center) then click the ListItem
+                expanded = self._robot.native_backend.expand_element(combo_match)
+                if not expanded:
+                    cx, cy = combo_match.center
+                    self._robot.input_driver.click(cx, cy)
+                self._robot.sleep(0.15)
+
+                if isinstance(option, str):
+                    opt_match = self._robot.native_backend.find_element(
+                        self._ref, option, control_type="ListItem"
+                    ) or self._robot.native_backend.find_element(
+                        self._ref, option, control_type="MenuItem"
+                    ) or self._robot.native_backend.find_element(self._ref, option)
+                    if opt_match is not None:
+                        ox, oy = opt_match.center
+                        self._robot.input_driver.click(ox, oy)
+                        res = ResolvedElement(
+                            label=opt_match.label,
+                            backend="native",
+                            bbox=opt_match.bbox,
+                            center=opt_match.center,
+                            confidence=1.0,
+                            native_wrapper=opt_match.wrapper,
+                            detail=f"combobox:item({opt_match.control_type})",
+                        )
+                        self._robot._emit_step(
+                            action="select",
+                            target=f"{target} -> {option}",
+                            backend="native",
+                            duration_ms=int((time.monotonic() - start) * 1000),
+                            success=True,
+                            detail=res.detail,
+                        )
+                        return res
+                    if mode == "auto":
+                        # Dropdown popup may be drawn on Canvas or in a separate top-level popup
+                        vis = self._robot.click(option, mode="vision", timeout=max(1.0, timeout))
+                        self._robot._emit_step(
+                            action="select",
+                            target=f"{target} -> {option}",
+                            backend="vision",
+                            duration_ms=int((time.monotonic() - start) * 1000),
+                            success=True,
+                            detail="combobox:vision_item",
+                        )
+                        return vis
+                raise ElementNotFoundError(
+                    f"Option {option!r} not found in ComboBox {target!r} (mode={mode})"
+                )
+            if mode == "native":
+                raise ElementNotFoundError(
+                    f"ComboBox {target!r} not found (mode=native, timeout={timeout}s)"
+                )
+
+        # 2. Coordinate or vision fallback: click target to open dropdown, then click option on screen
+        self.click(target, mode=mode, timeout=timeout)
+        self._robot.sleep(0.15)
+        if isinstance(option, int):
+            for _ in range(max(0, option)):
+                self._robot.input_driver.press("down")
+            self._robot.input_driver.press("enter")
+            self._robot._emit_step(
+                action="select",
+                target=f"{target} -> #{option}",
+                backend="input",
+                duration_ms=int((time.monotonic() - start) * 1000),
+                success=True,
+            )
+            return None
+
+        vis_mode: DetectionMode = "vision" if mode == "vision" else "auto"
+        res = self._robot.click(option, mode=vis_mode, timeout=timeout)
+        self._robot._emit_step(
+            action="select",
+            target=f"{target} -> {option}",
+            backend=res.backend if res else "vision",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail="dropdown:click_option",
+        )
+        return res
+
+    def set_checked(
+        self,
+        target: str,
+        checked: bool = True,
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> bool:
+        """Ensure a CheckBox is checked (True) or unchecked (False), avoiding redundant toggles when UIA state is readable."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        desired = bool(checked)
+
+        if mode in ("auto", "native"):
+            cb_match = self._robot.native_backend.find_element(
+                self._ref, target, control_type="CheckBox"
+            ) or self._robot.native_backend.find_element(self._ref, target)
+            if cb_match is not None:
+                cur_state = self._robot.native_backend.get_toggle_state(cb_match)
+                if cur_state is not None and cur_state == desired:
+                    self._robot._emit_step(
+                        action="set_checked",
+                        target=target,
+                        backend="native",
+                        duration_ms=int((time.monotonic() - start) * 1000),
+                        success=True,
+                        detail=f"already_{'checked' if desired else 'unchecked'}",
+                    )
+                    return desired
+                cx, cy = cb_match.center
+                self._robot.input_driver.click(cx, cy)
+                self._robot._emit_step(
+                    action="set_checked",
+                    target=target,
+                    backend="native",
+                    duration_ms=int((time.monotonic() - start) * 1000),
+                    success=True,
+                    detail=f"toggled_to_{'checked' if desired else 'unchecked'}",
+                )
+                return desired
+            if mode == "native":
+                raise ElementNotFoundError(
+                    f"CheckBox {target!r} not found (mode=native, timeout={timeout}s)"
+                )
+
+        self.click(target, mode=mode, timeout=timeout)
+        self._robot._emit_step(
+            action="set_checked",
+            target=target,
+            backend="vision",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"clicked_for_{'checked' if desired else 'unchecked'}",
+        )
+        return desired
+
+    def is_checked(
+        self,
+        target: str,
+        *,
+        control_type: str | None = None,
+        timeout: float = 5.0,
+    ) -> bool:
+        """Read the ON/OFF (checked/selected) state of a CheckBox, ToggleButton, or RadioButton via UIA."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        deadline = time.monotonic() + max(0.0, timeout)
+        match = None
+        while True:
+            self._robot._check_cancelled()
+            if control_type:
+                match = self._robot.native_backend.find_element(
+                    self._ref, target, control_type=control_type
+                )
+            else:
+                match = (
+                    self._robot.native_backend.find_element(
+                        self._ref, target, control_type="CheckBox"
+                    )
+                    or self._robot.native_backend.find_element(
+                        self._ref, target, control_type="RadioButton"
+                    )
+                    or self._robot.native_backend.find_element(self._ref, target)
+                )
+            if match is not None:
+                break
+            if time.monotonic() >= deadline:
+                raise ElementNotFoundError(
+                    f"Toggle/CheckBox {target!r} not found (mode=native, timeout={timeout}s)"
+                )
+            time.sleep(0.15)
+
+        state = self._robot.native_backend.get_toggle_state(match)
+        if state is None:
+            raise ElementNotFoundError(
+                f"Element {target!r} does not expose a readable toggle/selection state"
+            )
+        self._robot._emit_step(
+            action="is_checked",
+            target=target,
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"checked={state}",
+        )
+        return state
+
+    def toggle(
+        self,
+        target: str,
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> bool | None:
+        """Flip a CheckBox or ToggleButton state. Returns the new bool state if UIA state is readable."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        if mode in ("auto", "native"):
+            match = self._robot.native_backend.find_element(
+                self._ref, target, control_type="CheckBox"
+            ) or self._robot.native_backend.find_element(self._ref, target)
+            if match is not None:
+                prev = self._robot.native_backend.get_toggle_state(match)
+                cx, cy = match.center
+                self._robot.input_driver.click(cx, cy)
+                new_state = (not prev) if prev is not None else None
+                self._robot._emit_step(
+                    action="toggle",
+                    target=target,
+                    backend="native",
+                    duration_ms=int((time.monotonic() - start) * 1000),
+                    success=True,
+                    detail=f"new_state={new_state}",
+                )
+                return new_state
+            if mode == "native":
+                raise ElementNotFoundError(
+                    f"Toggle/CheckBox {target!r} not found (mode=native, timeout={timeout}s)"
+                )
+
+        self.click(target, mode=mode, timeout=timeout)
+        self._robot._emit_step(
+            action="toggle",
+            target=target,
+            backend="vision",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail="clicked",
+        )
+        return None
+
+    def get_value(
+        self,
+        target: str,
+        *,
+        control_type: str | None = None,
+        timeout: float = 5.0,
+    ) -> str:
+        """Read the current value/selected text of a native UIA Edit, ComboBox, or Text element."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        resolved = self._robot.resolver.resolve(
+            self._ref,
+            target,
+            mode="native",
+            timeout=timeout,
+            control_type=control_type,
+            cancel_check=self._robot.is_cancelled,
+        )
+        from winrobo.core.native_backend import NativeElementMatch
+
+        match = NativeElementMatch(
+            label=resolved.label,
+            control_type=control_type or "",
+            bbox=resolved.bbox,
+            wrapper=resolved.native_wrapper,
+        )
+        value = self._robot.native_backend.get_element_value(match)
+        self._robot._emit_step(
+            action="get_value",
+            target=target,
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"len={len(value)}",
+        )
+        return value
+
+    def select_tab(
+        self,
+        tab_name: str,
+        *,
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> ResolvedElement | None:
+        """Select a tab by name (prefers UIA TabItem, falls back to vision if mode='auto')."""
+        return self.click(tab_name, mode=mode, timeout=timeout, control_type="TabItem")
+
+    def menu_select(
+        self,
+        path: str | Sequence[str],
+        *,
+        separator: str = "->",
+        mode: DetectionMode = "auto",
+        timeout: float = 5.0,
+    ) -> None:
+        """Click through a hierarchical menu path, e.g. 'ファイル->エクスポート->CSV'."""
+        self._robot._check_cancelled()
+        parts = (
+            [p.strip() for p in path.split(separator) if p.strip()]
+            if isinstance(path, str)
+            else [str(p).strip() for p in path if str(p).strip()]
+        )
+        if not parts:
+            raise ValueError("Menu path must not be empty")
+        start = time.monotonic()
+        self.focus()
+        for idx, part in enumerate(parts):
+            self._robot._check_cancelled()
+            # First try MenuItem inside this window, then fallback to screen-level popup click
+            clicked = False
+            if mode in ("auto", "native"):
+                m = self._robot.native_backend.find_element(
+                    self._ref, part, control_type="MenuItem"
+                ) or self._robot.native_backend.find_element(self._ref, part)
+                if m is not None:
+                    cx, cy = m.center
+                    self._robot.input_driver.click(cx, cy)
+                    clicked = True
+            if not clicked:
+                if mode == "native":
+                    raise ElementNotFoundError(
+                        f"MenuItem {part!r} not found in path {path!r} (mode=native)"
+                    )
+                self._robot.click(part, mode="vision" if mode == "vision" else "auto", timeout=timeout)
+            if idx < len(parts) - 1:
+                self._robot.sleep(0.15)
+        self._robot._emit_step(
+            action="menu_select",
+            target=separator.join(parts),
+            backend=mode,
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+        )
+
+    def expand_tree(
+        self,
+        path: str | Sequence[str],
+        *,
+        separator: str = "->",
+        click_leaf: bool = True,
+        timeout: float = 5.0,
+    ) -> ResolvedElement | None:
+        """Expand intermediate TreeItems along a path (e.g. 'プロジェクト->src->main.py') and optionally click the leaf."""
+        self._robot._check_cancelled()
+        parts = (
+            [p.strip() for p in path.split(separator) if p.strip()]
+            if isinstance(path, str)
+            else [str(p).strip() for p in path if str(p).strip()]
+        )
+        if not parts:
+            raise ValueError("Tree path must not be empty")
+        start = time.monotonic()
+        last_res: ResolvedElement | None = None
+        for idx, part in enumerate(parts):
+            self._robot._check_cancelled()
+            is_last = idx == len(parts) - 1
+            match = self._robot.native_backend.find_element(
+                self._ref, part, control_type="TreeItem"
+            ) or self._robot.native_backend.find_element(self._ref, part)
+            if match is None:
+                raise ElementNotFoundError(f"TreeItem {part!r} not found (timeout={timeout}s)")
+            last_res = ResolvedElement(
+                label=match.label,
+                backend="native",
+                bbox=match.bbox,
+                center=match.center,
+                confidence=1.0,
+                native_wrapper=match.wrapper,
+                detail=f"pywinauto:{match.control_type}",
+            )
+            if not is_last:
+                if not self._robot.native_backend.expand_element(match):
+                    cx, cy = match.center
+                    self._robot.input_driver.double_click(cx, cy)
+                self._robot.sleep(0.15)
+            elif click_leaf:
+                cx, cy = match.center
+                self._robot.input_driver.click(cx, cy)
+        self._robot._emit_step(
+            action="expand_tree",
+            target=separator.join(parts),
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+        )
+        return last_res
+
+    def set_slider(
+        self,
+        target: str,
+        value: float,
+        *,
+        timeout: float = 5.0,
+    ) -> float:
+        """Set a Slider or Spinner value via UIA RangeValuePattern (with text-input fallback for Spinners)."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        match = (
+            self._robot.native_backend.find_element(self._ref, target, control_type="Slider")
+            or self._robot.native_backend.find_element(self._ref, target, control_type="Spinner")
+            or self._robot.native_backend.find_element(self._ref, target)
+        )
+        if match is None:
+            raise ElementNotFoundError(f"Slider/Spinner {target!r} not found (timeout={timeout}s)")
+        if not self._robot.native_backend.set_range_value(match, float(value)):
+            # Fallback for editable SpinBox: click, select all, type numeric value, Enter
+            cx, cy = match.center
+            self._robot.input_driver.click(cx, cy)
+            self._robot.input_driver.press("ctrl+a")
+            self._robot.input_driver.type_text(str(value))
+            self._robot.input_driver.press("enter")
+        self._robot._emit_step(
+            action="set_slider",
+            target=f"{target}={value}",
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+        )
+        return float(value)
+
+    def get_slider(self, target: str, *, timeout: float = 5.0) -> float:
+        """Read numeric value from a Slider or Spinner via UIA RangeValuePattern."""
+        self._robot._check_cancelled()
+        match = (
+            self._robot.native_backend.find_element(self._ref, target, control_type="Slider")
+            or self._robot.native_backend.find_element(self._ref, target, control_type="Spinner")
+            or self._robot.native_backend.find_element(self._ref, target)
+        )
+        if match is None:
+            raise ElementNotFoundError(f"Slider/Spinner {target!r} not found (timeout={timeout}s)")
+        val = self._robot.native_backend.get_range_value(match)
+        if val is None:
+            raw = self._robot.native_backend.get_element_value(match)
+            val = float(raw)
+        return float(val)
+
+    def read_table_cell(self, row: int, col: int, *, table: str | None = None) -> str:
+        """Read text from cell (0-indexed row, col) of a UIA Table / DataGrid."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        cell = self._robot.native_backend.get_table_cell(self._ref, row, col, table_target=table)
+        if cell is None:
+            raise ElementNotFoundError(f"Table cell ({row}, {col}) not found (table={table!r})")
+        val = self._robot.native_backend.get_element_value(cell)
+        self._robot._emit_step(
+            action="read_table_cell",
+            target=f"({row},{col})",
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=val[:60],
+        )
+        return val
+
+    def click_table_cell(self, row: int, col: int, *, table: str | None = None) -> ResolvedElement:
+        """Click cell (0-indexed row, col) of a UIA Table / DataGrid."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        cell = self._robot.native_backend.get_table_cell(self._ref, row, col, table_target=table)
+        if cell is None:
+            raise ElementNotFoundError(f"Table cell ({row}, {col}) not found (table={table!r})")
+        cx, cy = cell.center
+        self._robot.input_driver.click(cx, cy)
+        res = ResolvedElement(
+            label=cell.label,
+            backend="native",
+            bbox=cell.bbox,
+            center=cell.center,
+            confidence=1.0,
+            native_wrapper=cell.wrapper,
+            detail=f"table:cell({row},{col})",
+        )
+        self._robot._emit_step(
+            action="click_table_cell",
+            target=f"({row},{col})",
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"{cell.label} @ ({cx},{cy})",
+        )
+        return res
 
     def read_texts(self) -> list[str]:
         """Extract all visible text strings from this window via local ONNX OCR."""
@@ -453,6 +1088,87 @@ class Window:
             raise ElementNotFoundError(f"Save dialog did not produce file: {dest}")
         return dest
 
+    def open_file_dialog(
+        self,
+        target_path: str | Path,
+        *,
+        dialog_title: str | None = None,
+        timeout: float = 10.0,
+        restore_clipboard: bool = True,
+    ) -> Path:
+        """Interact with a Windows Open / ファイルを開く dialog to select target_path."""
+        self._robot._check_cancelled()
+        start = time.monotonic()
+        src = Path(target_path).resolve()
+
+        title_pattern = dialog_title or r"(開く|ファイルを開く|Open|Select File)"
+        dlg_ref = self._robot.native_backend.find_window(
+            title_pattern, timeout=timeout, regex=True, parent=self._ref
+        )
+        dlg = Window(self._robot, dlg_ref)
+        dlg.focus()
+        time.sleep(0.15)
+
+        edit_matched = False
+        for candidate in ("1148", "1001", "ファイル名(N):", "ファイル名", "File name:", "File name"):
+            elem = self._robot.native_backend.find_element(
+                dlg._ref, candidate, control_type="Edit"
+            )
+            if elem is not None:
+                cx, cy = elem.center
+                self._robot.input_driver.click(cx, cy)
+                time.sleep(0.05)
+                edit_matched = True
+                break
+
+        if not edit_matched:
+            self._robot.input_driver.press("alt+n")
+            time.sleep(0.08)
+
+        prev_clip: str | None = None
+        if restore_clipboard:
+            try:
+                prev_clip = self._robot.input_driver.clipboard_get()
+            except Exception:
+                prev_clip = None
+
+        try:
+            self._robot.input_driver.press("ctrl+a")
+            time.sleep(0.03)
+            self._robot.input_driver.clipboard_set(str(src))
+            time.sleep(0.03)
+            self._robot.input_driver.press("ctrl+v")
+            time.sleep(0.08)
+        finally:
+            if restore_clipboard and prev_clip is not None:
+                try:
+                    self._robot.input_driver.clipboard_set(prev_clip)
+                except Exception:
+                    pass
+
+        opened_btn = False
+        for btn_label in ("1", "開く(O)", "開く", "Open"):
+            btn = self._robot.native_backend.find_element(
+                dlg._ref, btn_label, control_type="Button"
+            )
+            if btn is not None:
+                bx, by = btn.center
+                self._robot.input_driver.click(bx, by)
+                opened_btn = True
+                break
+        if not opened_btn:
+            self._robot.input_driver.press("enter")
+
+        self._robot._emit_step(
+            action="open_file_dialog",
+            target=str(src),
+            backend="native",
+            duration_ms=int((time.monotonic() - start) * 1000),
+            success=True,
+            detail=f"dialog={dlg.title}",
+        )
+        return src
+
 
 class Robot:
     """Main entry point for WinRobo scripts."""
@@ -467,9 +1183,21 @@ class Robot:
         cancel_event: threading.Event | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
         corner_failsafe: bool = False,
+        settings: AppSettings | None = None,
     ) -> None:
+        self.settings = settings or SettingsManager().load()
         self.native_backend = native_backend or PywinautoBackend()
-        self.vision_pipeline = vision_pipeline or OmniParserOnnxPipeline()
+        if vision_pipeline is not None:
+            self.vision_pipeline = vision_pipeline
+        else:
+            model_mgr = OnnxModelManager(
+                vision_settings=self.settings.vision,
+                offline_mode=self.settings.offline_mode,
+            )
+            self.vision_pipeline = OmniParserOnnxPipeline(
+                model_manager=model_mgr,
+                vision_settings=self.settings.vision,
+            )
         self.resolver = resolver or HybridElementResolver(
             native_backend=self.native_backend,
             vision_pipeline=self.vision_pipeline,

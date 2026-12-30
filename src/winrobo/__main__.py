@@ -17,7 +17,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--export-ai-manual", type=Path, default=None, help="Export AI scripting manual")
     parser.add_argument("--list-windows", action="store_true", help="List visible windows")
     parser.add_argument("--inspect-screen", action="store_true", help="Inspect UI elements via ONNX")
-    parser.add_argument("--window", type=str, default=None, help="Target window title for --inspect-screen")
+    parser.add_argument("--inspect-ui", action="store_true", help="Inspect native UIA elements (UIMap)")
+    parser.add_argument("--control-type", type=str, default=None, help="Filter UIA control_type for --inspect-ui")
+    parser.add_argument("--include-ui", action="store_true", help="Include native UIA elements in --inspect-screen")
+    parser.add_argument("--window", type=str, default=None, help="Target window title for --inspect-screen / --inspect-ui")
+    parser.add_argument("--mcp", action="store_true", help="Run local stdio MCP server")
+    parser.add_argument("--data-dir", type=Path, default=None, help="Override WinRobo data directory")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     parser.add_argument("--minimized", action="store_true", help="Start minimized to system tray")
     args = parser.parse_args(argv)
@@ -30,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from winrobo.gui.app import run_gui
 
-    return run_gui(start_minimized=args.minimized)
+    return run_gui(start_minimized=args.minimized, data_dir=args.data_dir)
 
 
 if __name__ == "__main__":

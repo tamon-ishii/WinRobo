@@ -43,10 +43,12 @@ uv sync --python 3.12
 WinRobo.exe --ai-manual                         # AI 用スクリプト実装マニュアルを出力
 WinRobo.exe --export-ai-manual .\manual.md      # マニュアルを Markdown 出力
 WinRobo.exe --list-windows --json               # 開いているウィンドウ一覧を JSON 取得
-WinRobo.exe --inspect-screen --json             # ローカル ONNX OCR/視覚認識で画面要素を取得
+WinRobo.exe --inspect-ui --window "メモ帳" --control-type Button --json  # UIA UIMap / ボタン一覧を JSON 取得
+WinRobo.exe --inspect-screen --include-ui --json # ローカル ONNX OCR/視覚認識 (+ UIA) で画面要素を取得
 WinRobo.exe --check-script .\task.py --json     # 実行せずに構文チェック
 WinRobo.exe --run-script .\task.py --json       # スクリプトを実行し結果・ステップ履歴を JSON 取得
 WinRobo.exe --run-code "print('ok')" --json     # ワンライナー実行
+WinRobo.exe --mcp                               # ローカル stdio MCP サーバーとして起動
 WinRobo.exe --licenses                          # サードパーティ OSS ライセンス表示
 ```
 

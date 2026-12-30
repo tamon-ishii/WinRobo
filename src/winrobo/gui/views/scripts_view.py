@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -25,10 +27,20 @@ from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
 from winrobo.gui.highlighter import PythonSyntaxHighlighter
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
 
+if TYPE_CHECKING:
+    from winrobo.scheduler.engine import SchedulerEngine
+
 WINROBO_SNIPPETS: list[tuple[str, str]] = [
     ("アプリ起動 (with 構文)", 'with wr.app("notepad.exe", title="メモ帳", timeout=10.0) as win:\n    win.paste("Hello!")\n'),
     ("ウィンドウ取得", 'win = wr.window("タイトル", timeout=10.0)\nwin.focus()\n'),
+    ("UIMap (ボタン一覧取得)", 'buttons = win.list_buttons()\nfor b in buttons:\n    print(b["label"], b["center"])\n'),
     ("クリック (自動/視覚フォールバック)", 'win.click("ボタン名", mode="auto", timeout=5.0)\n'),
+    ("コンボボックス選択", 'win.select("コンボボックス名", "選択肢テキスト")\n'),
+    ("チェックボックス / トグル ON/OFF", 'win.set_checked("オプション名", True)\n'),
+    ("階層メニュー選択", 'win.menu_select("ファイル->エクスポート->CSV")\n'),
+    ("ツリー展開＆選択", 'win.expand_tree("プロジェクト->src->main.py")\n'),
+    ("スライダー値設定", 'win.set_slider("音量", 50)\n'),
+    ("ファイルを開くダイアログ", 'win.open_file_dialog(r"C:\\work\\input.csv")\n'),
     ("日本語ペースト入力", 'win.paste("テキスト", target="入力欄", clear=True)\n'),
     ("画面 OCR テキスト抽出", 'token = win.read_text(r"\\d{4}", timeout=5.0)\n'),
     ("ドラッグ＆ドロップ", 'win.drag("開始要素", "終了要素", duration=0.25)\n'),
@@ -52,17 +64,37 @@ class ScriptRunWorker(QThread):
     finished_result = Signal(object)
 
     def __init__(
-        self, code: str, runner: ScriptProcessRunner, parent: QWidget | None = None
+        self,
+        code: str,
+        runner: ScriptProcessRunner,
+        *,
+        scheduler: SchedulerEngine | None = None,
+        script_id: str | None = None,
+        script_name: str = "Untitled",
+        parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._code = code
         self._runner = runner
+        self._scheduler = scheduler
+        self._script_id = script_id
+        self._script_name = script_name
 
     def run(self) -> None:
-        res = self._runner.run_code(self._code, log_callback=self.log_line.emit)
+        if self._scheduler is not None:
+            res = self._scheduler.run_manual(
+                self._code,
+                script_id=self._script_id,
+                script_name=self._script_name,
+                log_callback=self.log_line.emit,
+            )
+        else:
+            res = self._runner.run_code(self._code, log_callback=self.log_line.emit)
         self.finished_result.emit(res)
 
     def cancel(self) -> None:
+        if self._scheduler is not None:
+            self._scheduler.cancel_current()
         self._runner.cancel()
 
 
@@ -70,19 +102,24 @@ class ScriptsView(QWidget):
     log_emitted = Signal(str)
     scripts_changed = Signal()
     run_state_changed = Signal(bool)
+    inspector_requested = Signal()
 
     def __init__(
         self,
         store: WorkspaceStore,
         *,
         entry_script: Path | None = None,
+        scheduler: SchedulerEngine | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.store = store
-        self._runner = ScriptProcessRunner(entry_script=entry_script)
+        self._scheduler = scheduler
+        self._runner = ScriptProcessRunner(entry_script=entry_script, data_dir=store.data_dir)
         self._worker: ScriptRunWorker | None = None
         self._current_script_id: str | None = None
+        self._dirty = False
+        self._suppress_dirty = False
 
         self._build_ui()
         self.refresh_scripts()
@@ -122,15 +159,18 @@ class ScriptsView(QWidget):
         top_bar.addWidget(self.name_edit, 1)
 
         self.btn_save = QPushButton("保存", right)
+        self.btn_check = QPushButton("構文チェック", right)
         self.btn_run = QPushButton("実行", right)
         self.btn_stop = QPushButton("緊急停止", right)
         self.btn_stop.setEnabled(False)
 
         self.btn_save.clicked.connect(self.save_current_script)
+        self.btn_check.clicked.connect(self.check_syntax)
         self.btn_run.clicked.connect(self.run_current_script)
         self.btn_stop.clicked.connect(self.stop_execution)
 
         top_bar.addWidget(self.btn_save)
+        top_bar.addWidget(self.btn_check)
         top_bar.addWidget(self.btn_run)
         top_bar.addWidget(self.btn_stop)
         right_layout.addLayout(top_bar)
@@ -138,6 +178,8 @@ class ScriptsView(QWidget):
         self.code_editor = QPlainTextEdit(right)
         self.code_editor.setFont(QFont("Consolas", 10))
         self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
+        self.code_editor.textChanged.connect(self._mark_dirty)
+        self.name_edit.textChanged.connect(self._mark_dirty)
         self._highlighter = PythonSyntaxHighlighter(self.code_editor.document())
         right_layout.addWidget(self.code_editor, 1)
 
@@ -150,12 +192,54 @@ class ScriptsView(QWidget):
         self.btn_insert_snippet = QPushButton("挿入", right)
         self.btn_insert_snippet.clicked.connect(self.insert_selected_snippet)
         snippet_bar.addWidget(self.btn_insert_snippet)
+        self.btn_inspector = QPushButton("UI インスペクタ...", right)
+        self.btn_inspector.clicked.connect(self.inspector_requested.emit)
+        snippet_bar.addWidget(self.btn_inspector)
         right_layout.addLayout(snippet_bar)
 
         self.status_label = QLabel("待機中", right)
         right_layout.addWidget(self.status_label)
         splitter.addWidget(right)
         splitter.setSizes([240, 640])
+
+        # Editor shortcuts: Ctrl+S (save), F5 (run)
+        self._shortcut_save = QShortcut(QKeySequence("Ctrl+S"), self)
+        self._shortcut_save.activated.connect(self.save_current_script)
+        self._shortcut_run = QShortcut(QKeySequence("F5"), self)
+        self._shortcut_run.activated.connect(self.run_current_script)
+
+    @property
+    def has_unsaved_changes(self) -> bool:
+        return self._dirty
+
+    def _mark_dirty(self) -> None:
+        if self._suppress_dirty:
+            return
+        self._dirty = True
+        if not self.status_label.text().startswith("* "):
+            self.status_label.setText("* 未保存の変更があります")
+
+    def _set_editor_content(self, name: str, code: str) -> None:
+        self._suppress_dirty = True
+        try:
+            self.name_edit.setText(name)
+            self.code_editor.setPlainText(code)
+            self._dirty = False
+        finally:
+            self._suppress_dirty = False
+
+    def check_syntax(self) -> bool:
+        code = self.code_editor.toPlainText()
+        try:
+            ast.parse(code, filename=self.name_edit.text().strip() or "<script>")
+            self.status_label.setText("構文チェック OK")
+            self.log_emitted.emit("[check] 構文エラーはありません")
+            return True
+        except SyntaxError as exc:
+            msg = f"構文エラー (行 {exc.lineno}): {exc.msg}"
+            self.status_label.setText(msg)
+            self.log_emitted.emit(f"[check] {msg}")
+            return False
 
     def refresh_scripts(self) -> None:
         self.script_list.clear()
@@ -165,21 +249,32 @@ class ScriptsView(QWidget):
             self.script_list.addItem(item)
 
     def _on_script_selected(
-        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+        self, current: QListWidgetItem | None, previous: QListWidgetItem | None
     ) -> None:
         if current is None:
             return
+        if self._dirty and self.isVisible() and previous is not None and current is not previous:
+            ans = QMessageBox.question(
+                self,
+                "未保存の変更",
+                "現在のスクリプトに未保存の変更があります。破棄して切り替えますか？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                self.script_list.blockSignals(True)
+                self.script_list.setCurrentItem(previous)
+                self.script_list.blockSignals(False)
+                return
         sid = current.data(Qt.ItemDataRole.UserRole)
         rec = self.store.get_script(sid)
         if rec is not None:
             self._current_script_id = rec.id
-            self.name_edit.setText(rec.name)
-            self.code_editor.setPlainText(rec.code)
+            self._set_editor_content(rec.name, rec.code)
 
     def new_script(self) -> None:
         self._current_script_id = None
-        self.name_edit.setText("NewScript")
-        self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
+        self._set_editor_content("NewScript", DEFAULT_SCRIPT_TEMPLATE)
         self.script_list.clearSelection()
 
     def insert_selected_snippet(self) -> None:
@@ -190,8 +285,7 @@ class ScriptsView(QWidget):
     def load_generated_script(self, name: str, code: str) -> ScriptRecord:
         rec = self.store.save_script(name, code)
         self._current_script_id = rec.id
-        self.name_edit.setText(rec.name)
-        self.code_editor.setPlainText(rec.code)
+        self._set_editor_content(rec.name, rec.code)
         self.refresh_scripts()
         self.scripts_changed.emit()
         return rec
@@ -211,8 +305,7 @@ class ScriptsView(QWidget):
         if imported:
             last = imported[-1]
             self._current_script_id = last.id
-            self.name_edit.setText(last.name)
-            self.code_editor.setPlainText(last.code)
+            self._set_editor_content(last.name, last.code)
             self.refresh_scripts()
             self.status_label.setText(f"{len(imported)} 件のスクリプトを追加しました: {last.name}")
             self.scripts_changed.emit()
@@ -223,6 +316,7 @@ class ScriptsView(QWidget):
         code = self.code_editor.toPlainText()
         rec = self.store.save_script(name, code, script_id=self._current_script_id)
         self._current_script_id = rec.id
+        self._dirty = False
         self.refresh_scripts()
         self.status_label.setText(f"保存しました: {rec.name}")
         self.scripts_changed.emit()
@@ -233,8 +327,7 @@ class ScriptsView(QWidget):
             return
         self.store.delete_script(self._current_script_id)
         self._current_script_id = None
-        self.name_edit.clear()
-        self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
+        self._set_editor_content("", DEFAULT_SCRIPT_TEMPLATE)
         self.refresh_scripts()
         self.scripts_changed.emit()
 
@@ -249,9 +342,17 @@ class ScriptsView(QWidget):
         self.btn_stop.setEnabled(True)
         self.status_label.setText("実行中...")
         self.run_state_changed.emit(True)
-        self.log_emitted.emit(f"[manual] スクリプト実行開始: {self.name_edit.text() or 'Untitled'}")
+        script_name = self.name_edit.text().strip() or "Untitled"
+        self.log_emitted.emit(f"[manual] スクリプト実行開始: {script_name}")
 
-        self._worker = ScriptRunWorker(code, self._runner, self)
+        self._worker = ScriptRunWorker(
+            code,
+            self._runner,
+            scheduler=self._scheduler,
+            script_id=self._current_script_id,
+            script_name=script_name,
+            parent=self,
+        )
         self._worker.log_line.connect(self.log_emitted.emit)
         self._worker.finished_result.connect(self._on_run_finished)
         self._worker.start()

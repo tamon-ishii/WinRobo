@@ -21,6 +21,7 @@ from pyside6_dark_theme import (
 from winrobo.cli import get_ai_manual_text, get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.failsafe import GlobalEmergencyStop
+from winrobo.gui.inspector_dialog import UiInspectorDialog
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
 from winrobo.gui.views.logs_view import LogsView
 from winrobo.gui.views.recorder_view import RecorderView
@@ -119,7 +120,12 @@ class WinRoboMainWindow(BaseMainWindow):
         self.tabs.setIconSize(QSize(18, 18))
         self.setCentralWidget(self.tabs)
 
-        self.scripts_view = ScriptsView(self.workspace, entry_script=entry_script, parent=self)
+        self.scripts_view = ScriptsView(
+            self.workspace,
+            entry_script=entry_script,
+            scheduler=self.scheduler,
+            parent=self,
+        )
         self.recorder_view = RecorderView(parent=self)
         self.schedule_view = ScheduleView(self.workspace, self.scheduler, parent=self)
         self.logs_view = LogsView(self.workspace, parent=self)
@@ -153,6 +159,7 @@ class WinRoboMainWindow(BaseMainWindow):
         # Wire inter-view signals
         self.scripts_view.log_emitted.connect(self.logs_view.append_log)
         self.scripts_view.scripts_changed.connect(self.schedule_view.refresh)
+        self.scripts_view.inspector_requested.connect(self.open_ui_inspector_dialog)
         self.recorder_view.script_ready.connect(self._on_external_script_ready)
         self.settings_view.settings_saved.connect(self._on_settings_saved)
         self.settings_view.theme_dialog_requested.connect(self.open_theme_settings_dialog)
@@ -181,6 +188,11 @@ class WinRoboMainWindow(BaseMainWindow):
         view_menu.addAction(act_theme_dialog)
         self.attach_theme_menu(view_menu)
         self.attach_layout_menu(view_menu)
+
+        tools_menu = self.menuBar().addMenu("ツール(&T)")
+        act_inspector = QAction("UIMap / 画面インスペクタ...", self)
+        act_inspector.triggered.connect(self.open_ui_inspector_dialog)
+        tools_menu.addAction(act_inspector)
 
         help_menu = self.menuBar().addMenu("ヘルプ(&H)")
         act_copy_manual = QAction("AI 用スクリプトマニュアルをコピー", self)
@@ -252,6 +264,16 @@ class WinRoboMainWindow(BaseMainWindow):
             self.settings_manager.save(self.app_settings)
             self.logs_view.append_log("[theme] テーマ＆カラー設定を更新・保存しました")
         return updated
+
+    def open_ui_inspector_dialog(self) -> UiInspectorDialog:
+        dlg = UiInspectorDialog(app_settings=self.app_settings, parent=self)
+        dlg.snippet_selected.connect(self._on_inspector_snippet_selected)
+        dlg.exec()
+        return dlg
+
+    def _on_inspector_snippet_selected(self, snippet: str) -> None:
+        self.scripts_view.code_editor.insertPlainText(snippet)
+        self.tabs.setCurrentWidget(self.scripts_view)
 
     def copy_ai_manual_to_clipboard(self) -> None:
         app = QApplication.instance()

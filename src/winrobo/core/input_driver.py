@@ -15,6 +15,7 @@ MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_RIGHTDOWN = 0x0008
 MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x1000
 
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
@@ -102,6 +103,23 @@ VK_MAP: dict[str, int] = {
     "f11": 0x7A,
     "f12": 0x7B,
 }
+
+
+EXTENDED_VKS: frozenset[int] = frozenset(
+    {
+        0x21,  # pageup
+        0x22,  # pagedown
+        0x23,  # end
+        0x24,  # home
+        0x25,  # left
+        0x26,  # up
+        0x27,  # right
+        0x28,  # down
+        0x2D,  # insert
+        0x2E,  # delete
+        0x5B,  # win
+    }
+)
 
 
 def resolve_vk(key: str) -> int:
@@ -202,9 +220,24 @@ class InputDriver:
         self.recorded_actions.append(("press", (key_combo,)))
         if self.dry_run:
             return
-        downs = [INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(wVk=vk, dwFlags=0)) for vk in vks]
+        downs = [
+            INPUT(
+                type=INPUT_KEYBOARD,
+                ki=KEYBDINPUT(
+                    wVk=vk,
+                    dwFlags=KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0,
+                ),
+            )
+            for vk in vks
+        ]
         ups = [
-            INPUT(type=INPUT_KEYBOARD, ki=KEYBDINPUT(wVk=vk, dwFlags=KEYEVENTF_KEYUP))
+            INPUT(
+                type=INPUT_KEYBOARD,
+                ki=KEYBDINPUT(
+                    wVk=vk,
+                    dwFlags=(KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0) | KEYEVENTF_KEYUP,
+                ),
+            )
             for vk in reversed(vks)
         ]
         _send_inputs(downs + ups)
@@ -225,6 +258,27 @@ class InputDriver:
                     mi=MOUSEINPUT(
                         mouseData=ctypes.c_ulong(delta & 0xFFFFFFFF).value,
                         dwFlags=MOUSEEVENTF_WHEEL,
+                    ),
+                )
+            ]
+        )
+
+    def hscroll(self, clicks: int, x: int | None = None, y: int | None = None) -> None:
+        """Scroll mouse wheel horizontally (positive=right, negative=left)."""
+        self.recorded_actions.append(("hscroll", (clicks, x, y)))
+        if self.dry_run:
+            return
+        if x is not None and y is not None:
+            ctypes.windll.user32.SetCursorPos(int(x), int(y))  # type: ignore[attr-defined]
+            time.sleep(0.02)
+        delta = int(clicks) * 120
+        _send_inputs(
+            [
+                INPUT(
+                    type=INPUT_MOUSE,
+                    mi=MOUSEINPUT(
+                        mouseData=ctypes.c_ulong(delta & 0xFFFFFFFF).value,
+                        dwFlags=MOUSEEVENTF_HWHEEL,
                     ),
                 )
             ]

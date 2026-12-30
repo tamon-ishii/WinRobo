@@ -21,13 +21,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from winrobo.scheduler.store import WorkspaceStore
+from winrobo.scheduler.store import RunHistoryRecord, WorkspaceStore
 
 
 class LogsView(QWidget):
     def __init__(self, store: WorkspaceStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.store = store
+        self._history_items: list[RunHistoryRecord] = []
         self._build_ui()
         self.refresh_history()
 
@@ -59,8 +60,19 @@ class LogsView(QWidget):
         self.history_table.setHorizontalHeaderLabels(
             ["開始時刻", "スクリプト", "トリガー", "結果", "詳細/エラー"]
         )
+        self.history_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.history_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.history_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.history_table.currentCellChanged.connect(self._on_history_row_changed)
         layout.addWidget(self.history_table, 1)
+
+        layout.addWidget(QLabel("選択履歴の詳細 (stdout / stderr / error)", self))
+        self.history_detail = QPlainTextEdit(self)
+        self.history_detail.setReadOnly(True)
+        self.history_detail.setFont(QFont("Consolas", 9))
+        self.history_detail.setMaximumHeight(110)
+        self.history_detail.setPlaceholderText("上の実行履歴テーブルから行を選択すると stdout / stderr が表示されます")
+        layout.addWidget(self.history_detail)
 
         dbg_top = QHBoxLayout()
         dbg_top.addWidget(QLabel("視覚認識デバッグキャプチャ (検出枠オーバーレイ PNG)", self))
@@ -79,6 +91,7 @@ class LogsView(QWidget):
 
     def refresh_history(self) -> None:
         items = list(reversed(self.store.list_history(limit=100)))
+        self._history_items = items
         self.history_table.setRowCount(len(items))
         for row, rec in enumerate(items):
             if rec.skipped:
@@ -95,6 +108,23 @@ class LogsView(QWidget):
             self.history_table.setItem(row, 3, QTableWidgetItem(status))
             self.history_table.setItem(row, 4, QTableWidgetItem(rec.error or ""))
         self.refresh_debug_captures()
+
+    def _on_history_row_changed(self, row: int, _col: int, _prev_row: int, _prev_col: int) -> None:
+        if row < 0 or row >= len(self._history_items):
+            self.history_detail.clear()
+            return
+        rec = self._history_items[row]
+        parts = [
+            f"Script: {rec.script_name} | Trigger: {rec.trigger_type} | Exit: {rec.exit_code}",
+            f"Started: {rec.started_at} | Finished: {rec.finished_at}",
+        ]
+        if rec.error:
+            parts.append(f"--- ERROR ---\n{rec.error}")
+        if rec.stdout:
+            parts.append(f"--- STDOUT ---\n{rec.stdout.rstrip()}")
+        if rec.stderr:
+            parts.append(f"--- STDERR ---\n{rec.stderr.rstrip()}")
+        self.history_detail.setPlainText("\n".join(parts))
 
     def refresh_debug_captures(self) -> None:
         self.debug_list.clear()

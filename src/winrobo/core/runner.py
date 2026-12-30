@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from typing import Any, Callable
 import winrobo
 from winrobo.core.errors import ExecutionCancelledError
 from winrobo.core.robot import Robot, StepLog
+from winrobo.vision.screen_capture import enable_dpi_awareness
 
 STEP_PREFIX = "__WINROBO_STEP__:"
 
@@ -105,6 +107,7 @@ def execute_script_in_process(
 
 def execute_script_file_cli(script_path: Path) -> int:
     """Worker entrypoint for `WinRobo.exe --run-script <path>` (exec() inside child process)."""
+    enable_dpi_awareness()
     path = Path(script_path)
     if not path.is_file():
         print(f"Script file not found: {path}", file=sys.stderr, flush=True)
@@ -138,8 +141,11 @@ def build_worker_command(script_path: Path, entry_script: Path | None = None) ->
 class ScriptProcessRunner:
     """Runs automation scripts in an isolated self-invoked worker process (Nuitka-compatible)."""
 
-    def __init__(self, entry_script: Path | None = None) -> None:
+    def __init__(
+        self, entry_script: Path | None = None, *, data_dir: Path | None = None
+    ) -> None:
         self.entry_script = entry_script
+        self.data_dir = Path(data_dir) if data_dir is not None else None
         self._proc: subprocess.Popen[str] | None = None
         self._cancelled = False
         self._lock = threading.Lock()
@@ -194,6 +200,9 @@ class ScriptProcessRunner:
         steps: list[StepLog] = []
 
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        child_env = os.environ.copy()
+        if self.data_dir is not None:
+            child_env["WINROBO_DATA_DIR"] = str(self.data_dir.resolve())
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -202,6 +211,7 @@ class ScriptProcessRunner:
             encoding="utf-8",
             errors="replace",
             creationflags=creationflags,
+            env=child_env,
         )
         with self._lock:
             self._proc = proc
