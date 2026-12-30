@@ -21,6 +21,7 @@ from pyside6_dark_theme import (
 from winrobo.cli import get_ai_manual_text, get_third_party_licenses_text
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.failsafe import GlobalEmergencyStop
+from winrobo.gui.icons import bind_action_icon, bind_button_icon
 from winrobo.gui.inspector_dialog import UiInspectorDialog
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
 from winrobo.gui.views.logs_view import LogsView
@@ -175,8 +176,10 @@ class WinRoboMainWindow(BaseMainWindow):
         # Menus leveraging BaseMainWindow
         file_menu = self.menuBar().addMenu("ファイル(&F)")
         act_hide = QAction("トレイに格納", self)
+        bind_action_icon(act_hide, "btn_minimize_tray.svg")
         act_hide.triggered.connect(self.hide)
         act_quit = QAction("終了(&Q)", self)
+        bind_action_icon(act_quit, "btn_toggle.svg")
         act_quit.triggered.connect(self.quit_application)
         file_menu.addAction(act_hide)
         file_menu.addSeparator()
@@ -184,6 +187,7 @@ class WinRoboMainWindow(BaseMainWindow):
 
         view_menu = self.menuBar().addMenu("表示(&V)")
         act_theme_dialog = QAction("テーマ＆カラー設定...", self)
+        bind_action_icon(act_theme_dialog, "btn_palette.svg")
         act_theme_dialog.triggered.connect(self.open_theme_settings_dialog)
         view_menu.addAction(act_theme_dialog)
         self.attach_theme_menu(view_menu)
@@ -191,14 +195,17 @@ class WinRoboMainWindow(BaseMainWindow):
 
         tools_menu = self.menuBar().addMenu("ツール(&T)")
         act_inspector = QAction("UIMap / 画面インスペクタ...", self)
+        bind_action_icon(act_inspector, "btn_inspect.svg")
         act_inspector.triggered.connect(self.open_ui_inspector_dialog)
         tools_menu.addAction(act_inspector)
 
         help_menu = self.menuBar().addMenu("ヘルプ(&H)")
         act_copy_manual = QAction("AI 用スクリプトマニュアルをコピー", self)
+        bind_action_icon(act_copy_manual, "btn_copy.svg")
         act_copy_manual.triggered.connect(self.copy_ai_manual_to_clipboard)
         help_menu.addAction(act_copy_manual)
         act_licenses = QAction("ライセンス情報 (OSS)...", self)
+        bind_action_icon(act_licenses, "btn_info.svg")
         act_licenses.triggered.connect(self.show_licenses_dialog)
         help_menu.addAction(act_licenses)
 
@@ -298,6 +305,7 @@ class WinRoboMainWindow(BaseMainWindow):
         viewer.setPlainText(get_third_party_licenses_text())
         layout.addWidget(viewer, 1)
         btn_close = QPushButton("閉じる", dlg)
+        bind_button_icon(btn_close, "btn_clear.svg")
         btn_close.clicked.connect(dlg.accept)
         layout.addWidget(btn_close)
         dlg.exec()

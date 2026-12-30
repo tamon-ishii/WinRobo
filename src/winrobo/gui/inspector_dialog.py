@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.native_backend import PywinautoBackend
+from winrobo.gui.icons import bind_button_icon
 from winrobo.vision.model_manager import OnnxModelManager
 from winrobo.vision.pipeline import OmniParserOnnxPipeline
 from winrobo.vision.screen_capture import capture_screen, capture_window
@@ -69,6 +70,7 @@ class UiInspectorDialog(QDialog):
         top.addWidget(self.window_combo, 1)
 
         self.btn_refresh_win = QPushButton("ウィンドウ再読込", self)
+        bind_button_icon(self.btn_refresh_win, "btn_refresh.svg")
         self.btn_refresh_win.clicked.connect(self.refresh_windows)
         top.addWidget(self.btn_refresh_win)
         layout.addLayout(top)
@@ -83,6 +85,9 @@ class UiInspectorDialog(QDialog):
         self.btn_scan_ui = QPushButton("UIMap 取得 (UIA)", self)
         self.btn_scan_vision = QPushButton("視覚認識 (ONNX)", self)
         self.btn_scan_both = QPushButton("統合スキャン", self)
+        bind_button_icon(self.btn_scan_ui, "btn_inspect.svg")
+        bind_button_icon(self.btn_scan_vision, "btn_inspect.svg")
+        bind_button_icon(self.btn_scan_both, "btn_inspect.svg")
         self.btn_scan_ui.clicked.connect(self.scan_uia)
         self.btn_scan_vision.clicked.connect(self.scan_vision)
         self.btn_scan_both.clicked.connect(self.scan_hybrid)
@@ -109,6 +114,9 @@ class UiInspectorDialog(QDialog):
         self.btn_copy_code = QPushButton("コードをコピー", self)
         self.btn_insert_code = QPushButton("エディタに挿入", self)
         self.btn_close = QPushButton("閉じる", self)
+        bind_button_icon(self.btn_copy_code, "btn_copy.svg")
+        bind_button_icon(self.btn_insert_code, "btn_insert.svg")
+        bind_button_icon(self.btn_close, "btn_clear.svg")
         self.btn_copy_code.clicked.connect(self.copy_selected_snippet)
         self.btn_insert_code.clicked.connect(self.emit_selected_snippet)
         self.btn_close.clicked.connect(self.accept)

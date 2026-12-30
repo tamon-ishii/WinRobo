@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
 from winrobo.gui.highlighter import PythonSyntaxHighlighter
+from winrobo.gui.icons import bind_button_icon
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
 
 if TYPE_CHECKING:
@@ -144,6 +145,8 @@ class ScriptsView(QWidget):
         list_btns = QHBoxLayout()
         self.btn_new = QPushButton("新規作成", left)
         self.btn_delete = QPushButton("削除", left)
+        bind_button_icon(self.btn_new, "btn_new.svg")
+        bind_button_icon(self.btn_delete, "btn_delete.svg")
         self.btn_new.clicked.connect(self.new_script)
         self.btn_delete.clicked.connect(self.delete_current_script)
         list_btns.addWidget(self.btn_new)
@@ -166,6 +169,10 @@ class ScriptsView(QWidget):
         self.btn_run = QPushButton("実行", right)
         self.btn_stop = QPushButton("緊急停止", right)
         self.btn_stop.setEnabled(False)
+        bind_button_icon(self.btn_save, "btn_save.svg")
+        bind_button_icon(self.btn_check, "btn_check.svg")
+        bind_button_icon(self.btn_run, "btn_play.svg")
+        bind_button_icon(self.btn_stop, "btn_stop.svg")
 
         self.btn_save.clicked.connect(self.save_current_script)
         self.btn_check.clicked.connect(self.check_syntax)
@@ -193,9 +200,11 @@ class ScriptsView(QWidget):
             self.snippet_combo.addItem(label, snippet)
         snippet_bar.addWidget(self.snippet_combo, 1)
         self.btn_insert_snippet = QPushButton("挿入", right)
+        bind_button_icon(self.btn_insert_snippet, "btn_insert.svg")
         self.btn_insert_snippet.clicked.connect(self.insert_selected_snippet)
         snippet_bar.addWidget(self.btn_insert_snippet)
         self.btn_inspector = QPushButton("UI インスペクタ...", right)
+        bind_button_icon(self.btn_inspector, "btn_inspect.svg")
         self.btn_inspector.clicked.connect(self.inspector_requested.emit)
         snippet_bar.addWidget(self.btn_inspector)
         right_layout.addLayout(snippet_bar)

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.config.startup import is_startup_enabled, set_startup_enabled
+from winrobo.gui.icons import bind_button_icon
 from winrobo.vision.model_manager import OnnxModelManager
 
 
@@ -76,6 +77,9 @@ class SettingsView(QWidget):
         self.btn_import_local = QPushButton("オフライン ONNX モデルを取込 (Zip/フォルダ)", vis_box)
         self.btn_download = QPushButton("ONNX モデルをダウンロード", vis_box)
         self.btn_refresh_models = QPushButton("状態確認", vis_box)
+        bind_button_icon(self.btn_import_local, "btn_import.svg")
+        bind_button_icon(self.btn_download, "btn_download.svg")
+        bind_button_icon(self.btn_refresh_models, "btn_refresh.svg")
         self.btn_import_local.clicked.connect(self.import_local_models_dialog)
         self.btn_download.clicked.connect(self.download_models)
         self.btn_refresh_models.clicked.connect(self.refresh_model_status)
@@ -104,6 +108,7 @@ class SettingsView(QWidget):
         gen_form.addRow(self.chk_tray_close)
         gen_form.addRow(self.chk_startup)
         self.btn_theme_dialog = QPushButton("テーマ＆カラー設定ダイアログを開く...", gen_box)
+        bind_button_icon(self.btn_theme_dialog, "btn_palette.svg")
         self.btn_theme_dialog.clicked.connect(self.theme_dialog_requested.emit)
         gen_form.addRow("外観・テーマ:", self.btn_theme_dialog)
         layout.addWidget(gen_box)
@@ -113,6 +118,7 @@ class SettingsView(QWidget):
         self.status_label = QLabel("", self)
         btn_row.addWidget(self.status_label)
         self.btn_save = QPushButton("設定を保存", self)
+        bind_button_icon(self.btn_save, "btn_save.svg")
         self.btn_save.clicked.connect(self.save_settings)
         btn_row.addWidget(self.btn_save)
         layout.addLayout(btn_row)

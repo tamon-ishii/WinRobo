@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from winrobo.gui.icons import bind_button_icon
 from winrobo.scheduler.engine import SchedulerEngine
 from winrobo.scheduler.store import JobRecord, WorkspaceStore
 
@@ -88,6 +89,7 @@ class ScheduleView(QWidget):
         form.addWidget(self.timeout_spin)
 
         self.btn_add = QPushButton("追加", self)
+        bind_button_icon(self.btn_add, "btn_new.svg")
         self.btn_add.clicked.connect(self.add_job)
         form.addWidget(self.btn_add)
         layout.addLayout(form)
@@ -108,6 +110,11 @@ class ScheduleView(QWidget):
         self.btn_toggle = QPushButton("有効/無効 切替", self)
         self.btn_delete = QPushButton("削除", self)
         self.btn_refresh = QPushButton("更新", self)
+        bind_button_icon(self.btn_update, "btn_save.svg")
+        bind_button_icon(self.btn_run_now, "btn_play.svg")
+        bind_button_icon(self.btn_toggle, "btn_toggle.svg")
+        bind_button_icon(self.btn_delete, "btn_delete.svg")
+        bind_button_icon(self.btn_refresh, "btn_refresh.svg")
         self.btn_update.clicked.connect(self.update_selected_job)
         self.btn_run_now.clicked.connect(self.run_selected_job_now)
         self.btn_toggle.clicked.connect(self.toggle_selected_job)

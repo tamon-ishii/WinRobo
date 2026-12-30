@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from winrobo.core.win32_hooks import Win32GlobalHotkeyListener
+from winrobo.gui.icons import bind_button_icon
 from winrobo.recorder.codegen import generate_winrobo_script
 from winrobo.recorder.hook import ActionRecorder, RecordedEvent
 
@@ -46,6 +47,9 @@ class RecorderView(QWidget):
         self.btn_stop = QPushButton("録画停止・コード生成", self)
         self.btn_pause.setEnabled(False)
         self.btn_stop.setEnabled(False)
+        bind_button_icon(self.btn_start, "btn_record.svg")
+        bind_button_icon(self.btn_pause, "btn_pause.svg")
+        bind_button_icon(self.btn_stop, "btn_stop.svg")
 
         self.btn_start.clicked.connect(self.start_recording)
         self.btn_pause.clicked.connect(self.toggle_pause)
@@ -72,6 +76,7 @@ class RecorderView(QWidget):
         self.name_edit = QLineEdit("RecordedScript", self)
         save_row.addWidget(self.name_edit, 1)
         self.btn_send = QPushButton("スクリプトとして保存・エディタへ反映", self)
+        bind_button_icon(self.btn_send, "btn_save.svg")
         self.btn_send.clicked.connect(self._send_to_editor)
         save_row.addWidget(self.btn_send)
         layout.addLayout(save_row)

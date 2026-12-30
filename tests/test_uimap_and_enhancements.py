@@ -287,6 +287,44 @@ def test_gui_editor_syntax_check_log_detail_and_inspector(tmp_path: Path) -> Non
 
     win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=False)
     try:
+        # 0. Verify primary buttons across all views have bound SVG icons
+        for btn in (
+            win.scripts_view.btn_new,
+            win.scripts_view.btn_delete,
+            win.scripts_view.btn_save,
+            win.scripts_view.btn_check,
+            win.scripts_view.btn_run,
+            win.scripts_view.btn_stop,
+            win.scripts_view.btn_insert_snippet,
+            win.scripts_view.btn_inspector,
+            win.recorder_view.btn_start,
+            win.recorder_view.btn_pause,
+            win.recorder_view.btn_stop,
+            win.recorder_view.btn_send,
+            win.schedule_view.btn_add,
+            win.schedule_view.btn_update,
+            win.schedule_view.btn_run_now,
+            win.schedule_view.btn_toggle,
+            win.schedule_view.btn_delete,
+            win.schedule_view.btn_refresh,
+            win.logs_view.btn_clear,
+            win.logs_view.btn_refresh,
+            win.logs_view.btn_open_debug,
+            win.settings_view.btn_import_local,
+            win.settings_view.btn_download,
+            win.settings_view.btn_refresh_models,
+            win.settings_view.btn_theme_dialog,
+            win.settings_view.btn_save,
+        ):
+            assert not btn.icon().isNull(), f"Missing icon on button: {btn.text()}"
+        for act in (
+            win.tray.act_show,
+            win.tray.act_pause,
+            win.tray.act_record,
+            win.tray.act_quit,
+        ):
+            assert not act.icon().isNull(), f"Missing icon on tray action: {act.text()}"
+
         # 1. Dirty flag & syntax check in ScriptsView
         win.scripts_view.new_script()
         assert win.scripts_view.has_unsaved_changes is False

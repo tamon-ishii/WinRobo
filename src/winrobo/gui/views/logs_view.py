@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from winrobo.gui.icons import bind_button_icon
 from winrobo.scheduler.store import RunHistoryRecord, WorkspaceStore
 
 
@@ -39,6 +40,7 @@ class LogsView(QWidget):
         top.addWidget(QLabel("リアルタイムログ", self))
         top.addStretch(1)
         self.btn_clear = QPushButton("ログクリア", self)
+        bind_button_icon(self.btn_clear, "btn_clear.svg")
         self.btn_clear.clicked.connect(lambda: self.log_console.clear())
         top.addWidget(self.btn_clear)
         layout.addLayout(top)
@@ -52,6 +54,7 @@ class LogsView(QWidget):
         hist_top.addWidget(QLabel("実行履歴", self))
         hist_top.addStretch(1)
         self.btn_refresh = QPushButton("履歴更新", self)
+        bind_button_icon(self.btn_refresh, "btn_refresh.svg")
         self.btn_refresh.clicked.connect(self.refresh_history)
         hist_top.addWidget(self.btn_refresh)
         layout.addLayout(hist_top)
@@ -78,6 +81,7 @@ class LogsView(QWidget):
         dbg_top.addWidget(QLabel("視覚認識デバッグキャプチャ (検出枠オーバーレイ PNG)", self))
         dbg_top.addStretch(1)
         self.btn_open_debug = QPushButton("選択画像を開く", self)
+        bind_button_icon(self.btn_open_debug, "btn_import.svg")
         self.btn_open_debug.clicked.connect(self.open_selected_debug_capture)
         dbg_top.addWidget(self.btn_open_debug)
         layout.addLayout(dbg_top)

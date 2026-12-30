@@ -8,6 +8,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
+from winrobo.gui.icons import bind_action_icon
+
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
@@ -51,6 +53,10 @@ class WinRoboTrayIcon(QSystemTrayIcon):
         self.act_pause = QAction("スケジューラを一時停止", self.menu)
         self.act_record = QAction("操作録画を開始", self.menu)
         self.act_quit = QAction("終了", self.menu)
+        bind_action_icon(self.act_show, "btn_window.svg")
+        bind_action_icon(self.act_pause, "btn_pause.svg")
+        bind_action_icon(self.act_record, "btn_record.svg")
+        bind_action_icon(self.act_quit, "btn_toggle.svg")
 
         self.act_show.triggered.connect(self.show_requested.emit)
         self.act_pause.triggered.connect(self.toggle_scheduler_requested.emit)
@@ -76,6 +82,7 @@ class WinRoboTrayIcon(QSystemTrayIcon):
 
     def set_scheduler_paused(self, paused: bool) -> None:
         self.act_pause.setText("スケジューラを再開" if paused else "スケジューラを一時停止")
+        bind_action_icon(self.act_pause, "btn_play.svg" if paused else "btn_pause.svg")
 
     def notify(self, title: str, message: str, *, is_error: bool = False) -> None:
         icon = (
