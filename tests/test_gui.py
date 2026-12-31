@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -29,8 +30,8 @@ def test_main_window_menus_dialogs_and_theme_switching(tmp_path: Path, monkeypat
     app = _get_app()
     win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=True)
     try:
-        # 1. Verify all 5 tabs + robot icon + bound SVG tab icons
-        assert win.tabs.count() == 5
+        # 1. Verify all 6 tabs + robot icon + bound SVG tab icons
+        assert win.tabs.count() == 6
         assert not win.windowIcon().isNull()
         assert not win.tray.icon().isNull()
         for i in range(win.tabs.count()):
@@ -96,6 +97,7 @@ def test_main_window_menus_dialogs_and_theme_switching(tmp_path: Path, monkeypat
     finally:
         win._force_quit = True
         win.failsafe.stop()
+        win.mcp_view.shutdown()
         win.scheduler.stop()
         win.tray.hide()
         win.close()
@@ -246,6 +248,120 @@ def test_all_views_buttons_triggers_and_logs(tmp_path: Path) -> None:
     finally:
         win._force_quit = True
         win.failsafe.stop()
+        win.mcp_view.shutdown()
+        win.scheduler.stop()
+        win.tray.hide()
+        win.close()
+        app.processEvents()
+
+
+def test_mcp_tab_connect_console_disconnect_and_prompt_script_generation(tmp_path: Path) -> None:
+    app = _get_app()
+    win = WinRoboMainWindow(data_dir=tmp_path, start_scheduler=False)
+    try:
+        mv = win.mcp_view
+        win.tabs.setCurrentWidget(mv)
+
+        # 1. Verify AI provider presets update the command field (AGY, Codex, Claude, Gemini, Custom)
+        for provider_id, expected_cmd in (
+            ("agy", "agy"),
+            ("codex", "codex"),
+            ("claude", "claude"),
+            ("gemini", "gemini"),
+        ):
+            idx = mv.ai_combo.findData(provider_id)
+            assert idx >= 0
+            mv.ai_combo.setCurrentIndex(idx)
+            assert mv.cmd_edit.text() == expected_cmd
+
+        # 2. Verify MCP config copy to clipboard
+        copied = mv.copy_mcp_config_to_clipboard()
+        assert '"winrobo"' in copied
+        assert '"--mcp"' in copied
+        assert app.clipboard().text() == copied
+
+        # 3. Create a mock AI CLI Python script supporting both interactive console & prompt generation
+        mock_ai = tmp_path / "mock_ai_cli.py"
+        mock_ai.write_text(
+            "import sys\n"
+            "if '--gen-mode' in sys.argv:\n"
+            "    _prompt = sys.stdin.read()\n"
+            "    print('Generated script:')\n"
+            "    print('```python')\n"
+            "    print('import winrobo as wr')\n"
+            "    print(\"print('MCP_SCRIPT_OK')\")\n"
+            "    print('```')\n"
+            "    sys.exit(0)\n"
+            "print('MOCK_AI_READY', flush=True)\n"
+            "for line in sys.stdin:\n"
+            "    s = line.strip()\n"
+            "    if s == 'exit':\n"
+            "        break\n"
+            "    print(f'ECHO:{s}', flush=True)\n",
+            encoding="utf-8",
+        )
+
+        # Configure Custom provider pointing to python + mock_ai_cli.py
+        custom_idx = mv.ai_combo.findData("custom")
+        mv.ai_combo.setCurrentIndex(custom_idx)
+        mv.cmd_edit.setText(sys.executable)
+        mv.args_edit.setText(f'"{mock_ai}"')
+        mv.workdir_edit.setText(str(tmp_path))
+
+        # 4. Connect and verify console output & interactive stdin/stdout
+        assert mv.connect_ai() is True
+        assert mv.is_connected is True
+        assert mv.btn_connect.isEnabled() is False
+        assert mv.btn_disconnect.isEnabled() is True
+        assert (tmp_path / "winrobo_mcp.json").is_file()
+
+        deadline = time.monotonic() + 5.0
+        while "MOCK_AI_READY" not in mv.console_output.toPlainText() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.05)
+        assert "MOCK_AI_READY" in mv.console_output.toPlainText()
+
+        mv.console_input.setText("hello-ai")
+        mv.send_console_input()
+        deadline = time.monotonic() + 5.0
+        while "ECHO:hello-ai" not in mv.console_output.toPlainText() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.05)
+        assert "ECHO:hello-ai" in mv.console_output.toPlainText()
+
+        # 5. Generate script from prompt and apply it to ScriptsView
+        mv.args_edit.setText(f'"{mock_ai}" --gen-mode')
+        mv.script_name_edit.setText("PromptDemo")
+        mv.prompt_edit.setPlainText("テスト用の WinRobo スクリプトを作成してください")
+
+        gen_results: list[tuple[bool, str]] = []
+        mv.script_generation_finished.connect(lambda ok, code: gen_results.append((ok, code)))
+        assert mv.generate_script_from_prompt() is True
+
+        deadline = time.monotonic() + 10.0
+        while not gen_results and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.05)
+        assert len(gen_results) == 1
+        assert gen_results[0][0] is True
+        assert "MCP_SCRIPT_OK" in gen_results[0][1]
+        assert mv.btn_apply_script.isEnabled() is True
+
+        assert mv.apply_generated_script() is True
+        assert win.tabs.currentWidget() is win.scripts_view
+        assert win.scripts_view.name_edit.text() == "PromptDemo"
+        assert "MCP_SCRIPT_OK" in win.scripts_view.code_editor.toPlainText()
+
+        # 6. Disconnect cleanly
+        mv.disconnect_ai()
+        assert mv.is_connected is False
+        assert mv.btn_connect.isEnabled() is True
+        assert mv.btn_disconnect.isEnabled() is False
+        assert mv.btn_generate.isEnabled() is False
+    finally:
+        win._force_quit = True
+        win.failsafe.stop()
+        win.mcp_view.shutdown()
         win.scheduler.stop()
         win.tray.hide()
         win.close()

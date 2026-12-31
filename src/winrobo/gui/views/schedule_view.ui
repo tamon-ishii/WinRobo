@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ScheduleView</class>
+ <widget class="QWidget" name="ScheduleView">
+  <layout class="QVBoxLayout" name="root_layout">
+   <item>
+    <layout class="QHBoxLayout" name="form_layout">
+     <item>
+      <widget class="QLineEdit" name="name_edit">
+       <property name="placeholderText">
+        <string>ジョブ名</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="script_combo"/>
+     </item>
+     <item>
+      <widget class="QComboBox" name="trigger_type_combo"/>
+     </item>
+     <item>
+      <widget class="QComboBox" name="kind_combo">
+       <item>
+        <property name="text">
+         <string>cron</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>interval</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>date</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLineEdit" name="spec_edit">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+         <horstretch>1</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="text">
+        <string>0 9 * * *</string>
+       </property>
+       <property name="placeholderText">
+        <string>cron: '0 9 * * *' / date: ISO日時</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QSpinBox" name="interval_spin">
+       <property name="suffix">
+        <string> 秒</string>
+       </property>
+       <property name="minimum">
+        <number>1</number>
+       </property>
+       <property name="maximum">
+        <number>86400</number>
+       </property>
+       <property name="value">
+        <number>60</number>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QComboBox" name="policy_combo">
+       <item>
+        <property name="text">
+         <string>queue</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>skip</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <widget class="QSpinBox" name="timeout_spin">
+       <property name="toolTip">
+        <string>ジョブ実行タイムアウト (0 = 無制限)</string>
+       </property>
+       <property name="specialValueText">
+        <string>無制限</string>
+       </property>
+       <property name="suffix">
+        <string> 秒</string>
+       </property>
+       <property name="minimum">
+        <number>0</number>
+       </property>
+       <property name="maximum">
+        <number>86400</number>
+       </property>
+       <property name="value">
+        <number>0</number>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_add">
+       <property name="text">
+        <string>追加</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QTableWidget" name="table">
+     <property name="selectionBehavior">
+      <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
+     </property>
+     <property name="columnCount">
+      <number>6</number>
+     </property>
+     <column>
+      <property name="text">
+       <string>ジョブ名</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>スクリプト</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>トリガー</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>ポリシー</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>状態</string>
+      </property>
+     </column>
+     <column>
+      <property name="text">
+       <string>次回実行時刻</string>
+      </property>
+     </column>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="btns_layout">
+     <item>
+      <widget class="QPushButton" name="btn_update">
+       <property name="text">
+        <string>選択ジョブを上書き保存</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_run_now">
+       <property name="text">
+        <string>今すぐテスト実行</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_toggle">
+       <property name="text">
+        <string>有効/無効 切替</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_delete">
+       <property name="text">
+        <string>削除</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_refresh">
+       <property name="text">
+        <string>更新</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="btns_spacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QLabel" name="status_label">
+       <property name="text">
+        <string/>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

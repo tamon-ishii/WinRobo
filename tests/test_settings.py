@@ -18,6 +18,10 @@ def test_settings_save_and_reload(tmp_path: Path) -> None:
     s = AppSettings(minimize_to_tray_on_close=False, default_concurrency_policy="skip")
     s.vision.execution_provider = "cpu"
     s.vision.models_dir = str(tmp_path / "custom_models")
+    s.mcp.provider = "claude"
+    s.mcp.command = "claude"
+    s.mcp.extra_args = "--model sonnet"
+    s.mcp.auto_apply_script = True
 
     mgr.save(s)
     loaded = mgr.load()
@@ -25,6 +29,10 @@ def test_settings_save_and_reload(tmp_path: Path) -> None:
     assert loaded.default_concurrency_policy == "skip"
     assert loaded.vision.execution_provider == "cpu"
     assert loaded.resolved_models_dir() == tmp_path / "custom_models"
+    assert loaded.mcp.provider == "claude"
+    assert loaded.mcp.command == "claude"
+    assert loaded.mcp.extra_args == "--model sonnet"
+    assert loaded.mcp.auto_apply_script is True
 
 
 def test_settings_ignores_unknown_fields(tmp_path: Path) -> None:

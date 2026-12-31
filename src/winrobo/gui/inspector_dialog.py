@@ -4,24 +4,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QDialog,
-    QHBoxLayout,
     QHeaderView,
-    QLabel,
-    QPushButton,
-    QTableWidget,
     QTableWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.native_backend import PywinautoBackend
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.ui_inspector_dialog import Ui_UiInspectorDialog
 from winrobo.vision.model_manager import OnnxModelManager
 from winrobo.vision.pipeline import OmniParserOnnxPipeline
 from winrobo.vision.screen_capture import capture_screen, capture_window
@@ -52,8 +47,6 @@ class UiInspectorDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("WinRobo - UIMap / 画面インスペクタ")
-        self.resize(860, 560)
         self._settings = app_settings or SettingsManager().load()
         self._backend = native_backend or PywinautoBackend()
         self._items: list[dict[str, Any]] = []
@@ -62,69 +55,41 @@ class UiInspectorDialog(QDialog):
         self.refresh_windows()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        self.ui = Ui_UiInspectorDialog()
+        self.ui.setupUi(self)
 
-        top = QHBoxLayout()
-        top.addWidget(QLabel("対象ウィンドウ:", self))
-        self.window_combo = QComboBox(self)
-        top.addWidget(self.window_combo, 1)
+        self.window_combo = self.ui.window_combo
+        self.btn_refresh_win = self.ui.btn_refresh_win
+        self.control_combo = self.ui.control_combo
+        self.btn_scan_ui = self.ui.btn_scan_ui
+        self.btn_scan_vision = self.ui.btn_scan_vision
+        self.btn_scan_both = self.ui.btn_scan_both
+        self.table = self.ui.table
+        self.status_label = self.ui.status_label
+        self.btn_copy_code = self.ui.btn_copy_code
+        self.btn_insert_code = self.ui.btn_insert_code
+        self.btn_close = self.ui.btn_close
 
-        self.btn_refresh_win = QPushButton("ウィンドウ再読込", self)
-        bind_button_icon(self.btn_refresh_win, "btn_refresh.svg")
-        self.btn_refresh_win.clicked.connect(self.refresh_windows)
-        top.addWidget(self.btn_refresh_win)
-        layout.addLayout(top)
-
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("ControlType:", self))
-        self.control_combo = QComboBox(self)
         for label, value in CONTROL_TYPE_FILTERS:
             self.control_combo.addItem(label, value)
-        filter_row.addWidget(self.control_combo)
 
-        self.btn_scan_ui = QPushButton("UIMap 取得 (UIA)", self)
-        self.btn_scan_vision = QPushButton("視覚認識 (ONNX)", self)
-        self.btn_scan_both = QPushButton("統合スキャン", self)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+
+        bind_button_icon(self.btn_refresh_win, "btn_refresh.svg")
         bind_button_icon(self.btn_scan_ui, "btn_inspect.svg")
         bind_button_icon(self.btn_scan_vision, "btn_inspect.svg")
         bind_button_icon(self.btn_scan_both, "btn_inspect.svg")
-        self.btn_scan_ui.clicked.connect(self.scan_uia)
-        self.btn_scan_vision.clicked.connect(self.scan_vision)
-        self.btn_scan_both.clicked.connect(self.scan_hybrid)
-
-        filter_row.addWidget(self.btn_scan_ui)
-        filter_row.addWidget(self.btn_scan_vision)
-        filter_row.addWidget(self.btn_scan_both)
-        filter_row.addStretch(1)
-        layout.addLayout(filter_row)
-
-        self.table = QTableWidget(0, 6, self)
-        self.table.setHorizontalHeaderLabels(
-            ["ソース", "ControlType", "ラベル", "AutomationId", "中心座標", "状態"]
-        )
-        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(self.table, 1)
-
-        bottom = QHBoxLayout()
-        self.status_label = QLabel("ウィンドウを選択してスキャンしてください", self)
-        bottom.addWidget(self.status_label, 1)
-
-        self.btn_copy_code = QPushButton("コードをコピー", self)
-        self.btn_insert_code = QPushButton("エディタに挿入", self)
-        self.btn_close = QPushButton("閉じる", self)
         bind_button_icon(self.btn_copy_code, "btn_copy.svg")
         bind_button_icon(self.btn_insert_code, "btn_insert.svg")
         bind_button_icon(self.btn_close, "btn_clear.svg")
+
+        self.btn_refresh_win.clicked.connect(self.refresh_windows)
+        self.btn_scan_ui.clicked.connect(self.scan_uia)
+        self.btn_scan_vision.clicked.connect(self.scan_vision)
+        self.btn_scan_both.clicked.connect(self.scan_hybrid)
         self.btn_copy_code.clicked.connect(self.copy_selected_snippet)
         self.btn_insert_code.clicked.connect(self.emit_selected_snippet)
         self.btn_close.clicked.connect(self.accept)
-
-        bottom.addWidget(self.btn_copy_code)
-        bottom.addWidget(self.btn_insert_code)
-        bottom.addWidget(self.btn_close)
-        layout.addLayout(bottom)
 
     def refresh_windows(self) -> None:
         self.window_combo.clear()

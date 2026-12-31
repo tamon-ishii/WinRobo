@@ -32,6 +32,7 @@ exclude-dependencies = ["opencv-python"]
 [dependency-groups]
 dev = [
     "pytest>=8.3.0",
+    "pytest-qt>=4.4.0",
     "nuitka>=2.5.0",
 ]
 

@@ -7,25 +7,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFont, QKeySequence, QShortcut
-from PySide6.QtWidgets import (
-    QComboBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QMessageBox,
-    QPlainTextEdit,
-    QPushButton,
-    QSplitter,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QListWidgetItem, QMessageBox, QWidget
 
 from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
 from winrobo.gui.highlighter import PythonSyntaxHighlighter
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.views.ui_scripts_view import Ui_ScriptsView
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
 
 if TYPE_CHECKING:
@@ -129,90 +117,51 @@ class ScriptsView(QWidget):
         self.refresh_scripts()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        self.ui = Ui_ScriptsView()
+        self.ui.setupUi(self)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        layout.addWidget(splitter)
+        self.script_list = self.ui.script_list
+        self.btn_new = self.ui.btn_new
+        self.btn_delete = self.ui.btn_delete
+        self.name_edit = self.ui.name_edit
+        self.btn_save = self.ui.btn_save
+        self.btn_check = self.ui.btn_check
+        self.btn_run = self.ui.btn_run
+        self.btn_stop = self.ui.btn_stop
+        self.code_editor = self.ui.code_editor
+        self.snippet_combo = self.ui.snippet_combo
+        self.btn_insert_snippet = self.ui.btn_insert_snippet
+        self.btn_inspector = self.ui.btn_inspector
+        self.status_label = self.ui.status_label
 
-        # Left pane: script list
-        left = QWidget(self)
-        left_layout = QVBoxLayout(left)
-        left_layout.addWidget(QLabel("スクリプト一覧", left))
-        self.script_list = QListWidget(left)
-        self.script_list.currentItemChanged.connect(self._on_script_selected)
-        left_layout.addWidget(self.script_list)
+        self.ui.splitter.setSizes([240, 640])
 
-        list_btns = QHBoxLayout()
-        self.btn_new = QPushButton("新規作成", left)
-        self.btn_delete = QPushButton("削除", left)
         bind_button_icon(self.btn_new, "btn_new.svg")
         bind_button_icon(self.btn_delete, "btn_delete.svg")
-        self.btn_new.clicked.connect(self.new_script)
-        self.btn_delete.clicked.connect(self.delete_current_script)
-        list_btns.addWidget(self.btn_new)
-        list_btns.addWidget(self.btn_delete)
-        left_layout.addLayout(list_btns)
-        splitter.addWidget(left)
-
-        # Right pane: editor & run controls
-        right = QWidget(self)
-        right_layout = QVBoxLayout(right)
-
-        top_bar = QHBoxLayout()
-        top_bar.addWidget(QLabel("名前:", right))
-        self.name_edit = QLineEdit(right)
-        self.name_edit.setPlaceholderText("スクリプト名")
-        top_bar.addWidget(self.name_edit, 1)
-
-        self.btn_save = QPushButton("保存", right)
-        self.btn_check = QPushButton("構文チェック", right)
-        self.btn_run = QPushButton("実行", right)
-        self.btn_stop = QPushButton("緊急停止", right)
-        self.btn_stop.setEnabled(False)
         bind_button_icon(self.btn_save, "btn_save.svg")
         bind_button_icon(self.btn_check, "btn_check.svg")
         bind_button_icon(self.btn_run, "btn_play.svg")
         bind_button_icon(self.btn_stop, "btn_stop.svg")
+        bind_button_icon(self.btn_insert_snippet, "btn_insert.svg")
+        bind_button_icon(self.btn_inspector, "btn_inspect.svg")
 
+        self.script_list.currentItemChanged.connect(self._on_script_selected)
+        self.btn_new.clicked.connect(self.new_script)
+        self.btn_delete.clicked.connect(self.delete_current_script)
         self.btn_save.clicked.connect(self.save_current_script)
         self.btn_check.clicked.connect(self.check_syntax)
         self.btn_run.clicked.connect(self.run_current_script)
         self.btn_stop.clicked.connect(self.stop_execution)
 
-        top_bar.addWidget(self.btn_save)
-        top_bar.addWidget(self.btn_check)
-        top_bar.addWidget(self.btn_run)
-        top_bar.addWidget(self.btn_stop)
-        right_layout.addLayout(top_bar)
-
-        self.code_editor = QPlainTextEdit(right)
-        self.code_editor.setFont(QFont("Consolas", 10))
         self.code_editor.setPlainText(DEFAULT_SCRIPT_TEMPLATE)
         self.code_editor.textChanged.connect(self._mark_dirty)
         self.name_edit.textChanged.connect(self._mark_dirty)
         self._highlighter = PythonSyntaxHighlighter(self.code_editor.document())
-        right_layout.addWidget(self.code_editor, 1)
 
-        snippet_bar = QHBoxLayout()
-        snippet_bar.addWidget(QLabel("API スニペット:", right))
-        self.snippet_combo = QComboBox(right)
         for label, snippet in WINROBO_SNIPPETS:
             self.snippet_combo.addItem(label, snippet)
-        snippet_bar.addWidget(self.snippet_combo, 1)
-        self.btn_insert_snippet = QPushButton("挿入", right)
-        bind_button_icon(self.btn_insert_snippet, "btn_insert.svg")
         self.btn_insert_snippet.clicked.connect(self.insert_selected_snippet)
-        snippet_bar.addWidget(self.btn_insert_snippet)
-        self.btn_inspector = QPushButton("UI インスペクタ...", right)
-        bind_button_icon(self.btn_inspector, "btn_inspect.svg")
         self.btn_inspector.clicked.connect(self.inspector_requested.emit)
-        snippet_bar.addWidget(self.btn_inspector)
-        right_layout.addLayout(snippet_bar)
-
-        self.status_label = QLabel("待機中", right)
-        right_layout.addWidget(self.status_label)
-        splitter.addWidget(right)
-        splitter.setSizes([240, 640])
 
         # Editor shortcuts: Ctrl+S (save), F5 (run)
         self._shortcut_save = QShortcut(QKeySequence("Ctrl+S"), self)

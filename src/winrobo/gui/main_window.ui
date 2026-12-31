@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>WinRoboMainWindow</class>
+ <widget class="QMainWindow" name="WinRoboMainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1040</width>
+    <height>700</height>
+   </rect>
+  </property>
+  <property name="acceptDrops">
+   <bool>true</bool>
+  </property>
+  <property name="windowTitle">
+   <string>WinRobo - Windows 自動操作</string>
+  </property>
+  <widget class="QWidget" name="central_widget">
+   <layout class="QVBoxLayout" name="central_layout">
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
+    <item>
+     <widget class="QTabWidget" name="tabs">
+      <property name="iconSize">
+       <size>
+        <width>18</width>
+        <height>18</height>
+       </size>
+      </property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QMenuBar" name="menubar">
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>0</y>
+     <width>1040</width>
+     <height>22</height>
+    </rect>
+   </property>
+   <widget class="QMenu" name="file_menu">
+    <property name="title">
+     <string>ファイル(&amp;F)</string>
+    </property>
+    <addaction name="act_hide"/>
+    <addaction name="separator"/>
+    <addaction name="act_quit"/>
+   </widget>
+   <widget class="QMenu" name="view_menu">
+    <property name="title">
+     <string>表示(&amp;V)</string>
+    </property>
+    <addaction name="act_theme_dialog"/>
+   </widget>
+   <widget class="QMenu" name="tools_menu">
+    <property name="title">
+     <string>ツール(&amp;T)</string>
+    </property>
+    <addaction name="act_inspector"/>
+   </widget>
+   <widget class="QMenu" name="help_menu">
+    <property name="title">
+     <string>ヘルプ(&amp;H)</string>
+    </property>
+    <addaction name="act_copy_manual"/>
+    <addaction name="act_licenses"/>
+   </widget>
+   <addaction name="file_menu"/>
+   <addaction name="view_menu"/>
+   <addaction name="tools_menu"/>
+   <addaction name="help_menu"/>
+  </widget>
+  <action name="act_hide">
+   <property name="text">
+    <string>トレイに格納</string>
+   </property>
+  </action>
+  <action name="act_quit">
+   <property name="text">
+    <string>終了(&amp;Q)</string>
+   </property>
+  </action>
+  <action name="act_theme_dialog">
+   <property name="text">
+    <string>テーマ＆カラー設定...</string>
+   </property>
+  </action>
+  <action name="act_inspector">
+   <property name="text">
+    <string>UIMap / 画面インスペクタ...</string>
+   </property>
+  </action>
+  <action name="act_copy_manual">
+   <property name="text">
+    <string>AI 用スクリプトマニュアルをコピー</string>
+   </property>
+  </action>
+  <action name="act_licenses">
+   <property name="text">
+    <string>ライセンス情報 (OSS)...</string>
+   </property>
+  </action>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -32,6 +32,17 @@ class VisionSettings:
 
 
 @dataclass
+class McpSettings:
+    provider: str = "agy"  # "agy" | "codex" | "claude" | "gemini" | "custom"
+    command: str = "agy"
+    extra_args: str = ""
+    working_dir: str = ""
+    auto_mcp_config: bool = True
+    include_ai_manual: bool = True
+    auto_apply_script: bool = False
+
+
+@dataclass
 class AppSettings:
     offline_mode: bool = True
     minimize_to_tray_on_close: bool = True
@@ -40,6 +51,7 @@ class AppSettings:
     default_timeout_seconds: float = 5.0
     theme_config: dict[str, Any] = field(default_factory=dict)
     vision: VisionSettings = field(default_factory=VisionSettings)
+    mcp: McpSettings = field(default_factory=McpSettings)
 
     def resolved_models_dir(self, base_dir: Path | None = None) -> Path:
         if self.vision.models_dir:
@@ -55,12 +67,16 @@ class AppSettings:
         vision = VisionSettings(
             **{k: v for k, v in vision_raw.items() if k in VisionSettings.__dataclass_fields__}
         )
+        mcp_raw = data.get("mcp") or {}
+        mcp = McpSettings(
+            **{k: v for k, v in mcp_raw.items() if k in McpSettings.__dataclass_fields__}
+        )
         top = {
             k: v
             for k, v in data.items()
-            if k in cls.__dataclass_fields__ and k != "vision"
+            if k in cls.__dataclass_fields__ and k not in {"vision", "mcp"}
         }
-        return cls(**top, vision=vision)
+        return cls(**top, vision=vision, mcp=mcp)
 
 
 class SettingsManager:

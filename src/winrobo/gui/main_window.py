@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QFont, QIcon
-from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QIcon
+from PySide6.QtWidgets import QApplication, QDialog
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
 from pyside6_dark_theme import (
     SvgPictogramIcon,
@@ -24,7 +24,10 @@ from winrobo.core.failsafe import GlobalEmergencyStop
 from winrobo.gui.icons import bind_action_icon, bind_button_icon
 from winrobo.gui.inspector_dialog import UiInspectorDialog
 from winrobo.gui.tray import WinRoboTrayIcon, build_tray_icon
+from winrobo.gui.ui_licenses_dialog import Ui_LicensesDialog
+from winrobo.gui.ui_main_window import Ui_WinRoboMainWindow
 from winrobo.gui.views.logs_view import LogsView
+from winrobo.gui.views.mcp_view import McpView
 from winrobo.gui.views.recorder_view import RecorderView
 from winrobo.gui.views.schedule_view import ScheduleView
 from winrobo.gui.views.scripts_view import ScriptsView
@@ -93,10 +96,9 @@ class WinRoboMainWindow(BaseMainWindow):
             use_qt_color_scheme=False,
         )
 
-        self.setWindowTitle("WinRobo - Windows 自動操作")
+        self.ui = Ui_WinRoboMainWindow()
+        self.ui.setupUi(self)
         self.setWindowIcon(build_tray_icon())
-        self.resize(1040, 700)
-        self.setAcceptDrops(True)
 
         # Initialize pyside6-dark-theme ThemeManager (restores custom theme_config if saved)
         app = QApplication.instance()
@@ -117,9 +119,7 @@ class WinRoboMainWindow(BaseMainWindow):
         )
 
         # Central tabs with theme-adaptive SVG pictogram icons
-        self.tabs = QTabWidget(self)
-        self.tabs.setIconSize(QSize(18, 18))
-        self.setCentralWidget(self.tabs)
+        self.tabs = self.ui.tabs
 
         self.scripts_view = ScriptsView(
             self.workspace,
@@ -130,12 +130,20 @@ class WinRoboMainWindow(BaseMainWindow):
         self.recorder_view = RecorderView(parent=self)
         self.schedule_view = ScheduleView(self.workspace, self.scheduler, parent=self)
         self.logs_view = LogsView(self.workspace, parent=self)
+        self.mcp_view = McpView(
+            self.workspace,
+            self.settings_manager,
+            self.app_settings,
+            entry_script=entry_script,
+            parent=self,
+        )
         self.settings_view = SettingsView(self.settings_manager, self.app_settings, parent=self)
 
         self.tabs.addTab(self.scripts_view, "スクリプト")
         self.tabs.addTab(self.recorder_view, "操作録画")
         self.tabs.addTab(self.schedule_view, "スケジュール")
         self.tabs.addTab(self.logs_view, "実行ログ")
+        self.tabs.addTab(self.mcp_view, "MCP")
         self.tabs.addTab(self.settings_view, "設定")
 
         # Keep strong references and bind each SvgPictogramIcon via bind_tab()
@@ -146,6 +154,7 @@ class WinRoboMainWindow(BaseMainWindow):
             (self.recorder_view, "tab_recorder.svg"),
             (self.schedule_view, "tab_schedule.svg"),
             (self.logs_view, "tab_logs.svg"),
+            (self.mcp_view, "tab_mcp.svg"),
             (self.settings_view, "tab_settings.svg"),
         ):
             icon = _load_tab_icon(icon_file)
@@ -162,6 +171,8 @@ class WinRoboMainWindow(BaseMainWindow):
         self.scripts_view.scripts_changed.connect(self.schedule_view.refresh)
         self.scripts_view.inspector_requested.connect(self.open_ui_inspector_dialog)
         self.recorder_view.script_ready.connect(self._on_external_script_ready)
+        self.mcp_view.log_emitted.connect(self.logs_view.append_log)
+        self.mcp_view.script_generated.connect(self._on_external_script_ready)
         self.settings_view.settings_saved.connect(self._on_settings_saved)
         self.settings_view.theme_dialog_requested.connect(self.open_theme_settings_dialog)
         self.scheduler_log_signal.connect(self.logs_view.append_log)
@@ -173,41 +184,24 @@ class WinRoboMainWindow(BaseMainWindow):
         if start_scheduler:
             self.failsafe.start()
 
-        # Menus leveraging BaseMainWindow
-        file_menu = self.menuBar().addMenu("ファイル(&F)")
-        act_hide = QAction("トレイに格納", self)
-        bind_action_icon(act_hide, "btn_minimize_tray.svg")
-        act_hide.triggered.connect(self.hide)
-        act_quit = QAction("終了(&Q)", self)
-        bind_action_icon(act_quit, "btn_toggle.svg")
-        act_quit.triggered.connect(self.quit_application)
-        file_menu.addAction(act_hide)
-        file_menu.addSeparator()
-        file_menu.addAction(act_quit)
+        # Menus defined in main_window.ui, extended by BaseMainWindow
+        bind_action_icon(self.ui.act_hide, "btn_minimize_tray.svg")
+        self.ui.act_hide.triggered.connect(self.hide)
+        bind_action_icon(self.ui.act_quit, "btn_toggle.svg")
+        self.ui.act_quit.triggered.connect(self.quit_application)
 
-        view_menu = self.menuBar().addMenu("表示(&V)")
-        act_theme_dialog = QAction("テーマ＆カラー設定...", self)
-        bind_action_icon(act_theme_dialog, "btn_palette.svg")
-        act_theme_dialog.triggered.connect(self.open_theme_settings_dialog)
-        view_menu.addAction(act_theme_dialog)
-        self.attach_theme_menu(view_menu)
-        self.attach_layout_menu(view_menu)
+        bind_action_icon(self.ui.act_theme_dialog, "btn_palette.svg")
+        self.ui.act_theme_dialog.triggered.connect(self.open_theme_settings_dialog)
+        self.attach_theme_menu(self.ui.view_menu)
+        self.attach_layout_menu(self.ui.view_menu)
 
-        tools_menu = self.menuBar().addMenu("ツール(&T)")
-        act_inspector = QAction("UIMap / 画面インスペクタ...", self)
-        bind_action_icon(act_inspector, "btn_inspect.svg")
-        act_inspector.triggered.connect(self.open_ui_inspector_dialog)
-        tools_menu.addAction(act_inspector)
+        bind_action_icon(self.ui.act_inspector, "btn_inspect.svg")
+        self.ui.act_inspector.triggered.connect(self.open_ui_inspector_dialog)
 
-        help_menu = self.menuBar().addMenu("ヘルプ(&H)")
-        act_copy_manual = QAction("AI 用スクリプトマニュアルをコピー", self)
-        bind_action_icon(act_copy_manual, "btn_copy.svg")
-        act_copy_manual.triggered.connect(self.copy_ai_manual_to_clipboard)
-        help_menu.addAction(act_copy_manual)
-        act_licenses = QAction("ライセンス情報 (OSS)...", self)
-        bind_action_icon(act_licenses, "btn_info.svg")
-        act_licenses.triggered.connect(self.show_licenses_dialog)
-        help_menu.addAction(act_licenses)
+        bind_action_icon(self.ui.act_copy_manual, "btn_copy.svg")
+        self.ui.act_copy_manual.triggered.connect(self.copy_ai_manual_to_clipboard)
+        bind_action_icon(self.ui.act_licenses, "btn_info.svg")
+        self.ui.act_licenses.triggered.connect(self.show_licenses_dialog)
 
         # System tray icon
         self.tray = WinRoboTrayIcon(self)
@@ -296,18 +290,11 @@ class WinRoboMainWindow(BaseMainWindow):
 
     def show_licenses_dialog(self) -> None:
         dlg = QDialog(self)
-        dlg.setWindowTitle("WinRobo - ライセンス情報 (Third-Party OSS)")
-        dlg.resize(760, 560)
-        layout = QVBoxLayout(dlg)
-        viewer = QPlainTextEdit(dlg)
-        viewer.setReadOnly(True)
-        viewer.setFont(QFont("Consolas", 9))
-        viewer.setPlainText(get_third_party_licenses_text())
-        layout.addWidget(viewer, 1)
-        btn_close = QPushButton("閉じる", dlg)
-        bind_button_icon(btn_close, "btn_clear.svg")
-        btn_close.clicked.connect(dlg.accept)
-        layout.addWidget(btn_close)
+        ui = Ui_LicensesDialog()
+        ui.setupUi(dlg)
+        ui.viewer.setPlainText(get_third_party_licenses_text())
+        bind_button_icon(ui.btn_close, "btn_clear.svg")
+        ui.btn_close.clicked.connect(dlg.accept)
         dlg.exec()
 
     def _on_emergency_stop(self) -> None:
@@ -350,6 +337,7 @@ class WinRoboMainWindow(BaseMainWindow):
             self.hide()
             return
         self.failsafe.stop()
+        self.mcp_view.shutdown()
         self.scheduler.stop()
         self.tray.hide()
         super().closeEvent(event)
@@ -357,6 +345,7 @@ class WinRoboMainWindow(BaseMainWindow):
     def quit_application(self) -> None:
         self._force_quit = True
         self.failsafe.stop()
+        self.mcp_view.shutdown()
         self.scripts_view.stop_execution()
         self.scheduler.stop()
         self.tray.hide()

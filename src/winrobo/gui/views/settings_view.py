@@ -5,23 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QFileDialog,
-    QFormLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QFileDialog, QWidget
 
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.config.startup import is_startup_enabled, set_startup_enabled
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.views.ui_settings_view import Ui_SettingsView
 from winrobo.vision.model_manager import OnnxModelManager
 
 
@@ -61,68 +50,35 @@ class SettingsView(QWidget):
         self.load_from_settings(settings)
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        self.ui = Ui_SettingsView()
+        self.ui.setupUi(self)
 
-        # Vision ONNX group
-        vis_box = QGroupBox("ローカル ONNX OmniParser 設定", self)
-        vis_form = QFormLayout(vis_box)
-        self.ep_combo = QComboBox(vis_box)
-        self.ep_combo.addItems(["auto", "dml", "cuda", "cpu"])
-        self.models_dir_edit = QLineEdit(vis_box)
-        self.models_dir_edit.setPlaceholderText("空欄の場合はデフォルトデータディレクトリを使用")
-        self.chk_lazy_caption = QCheckBox("OCR 一致時に Florence-2 キャプションをスキップ (高速化)", vis_box)
-        self.model_status_label = QLabel("", vis_box)
+        self.ep_combo = self.ui.ep_combo
+        self.models_dir_edit = self.ui.models_dir_edit
+        self.chk_lazy_caption = self.ui.chk_lazy_caption
+        self.model_status_label = self.ui.model_status_label
+        self.btn_import_local = self.ui.btn_import_local
+        self.btn_download = self.ui.btn_download
+        self.btn_refresh_models = self.ui.btn_refresh_models
+        self.chk_offline = self.ui.chk_offline
+        self.chk_tray_close = self.ui.chk_tray_close
+        self.chk_startup = self.ui.chk_startup
+        self.btn_theme_dialog = self.ui.btn_theme_dialog
+        self.status_label = self.ui.status_label
+        self.btn_save = self.ui.btn_save
 
-        dl_row = QHBoxLayout()
-        self.btn_import_local = QPushButton("オフライン ONNX モデルを取込 (Zip/フォルダ)", vis_box)
-        self.btn_download = QPushButton("ONNX モデルをダウンロード", vis_box)
-        self.btn_refresh_models = QPushButton("状態確認", vis_box)
         bind_button_icon(self.btn_import_local, "btn_import.svg")
         bind_button_icon(self.btn_download, "btn_download.svg")
         bind_button_icon(self.btn_refresh_models, "btn_refresh.svg")
+        bind_button_icon(self.btn_theme_dialog, "btn_palette.svg")
+        bind_button_icon(self.btn_save, "btn_save.svg")
+
         self.btn_import_local.clicked.connect(self.import_local_models_dialog)
         self.btn_download.clicked.connect(self.download_models)
         self.btn_refresh_models.clicked.connect(self.refresh_model_status)
-        dl_row.addWidget(self.btn_import_local)
-        dl_row.addWidget(self.btn_download)
-        dl_row.addWidget(self.btn_refresh_models)
-        dl_row.addStretch(1)
-
-        vis_form.addRow("Execution Provider:", self.ep_combo)
-        vis_form.addRow("モデル保存先:", self.models_dir_edit)
-        vis_form.addRow(self.chk_lazy_caption)
-        vis_form.addRow("モデル状態:", self.model_status_label)
-        vis_form.addRow(dl_row)
-        layout.addWidget(vis_box)
-
-        # General / Tray / Privacy group
-        gen_box = QGroupBox("常駐・セキュリティ・全般設定", self)
-        gen_form = QFormLayout(gen_box)
-        self.chk_offline = QCheckBox(
-            "完全オフラインモード（アプリ本体からの外部ネット通信を完全に遮断）", gen_box
-        )
         self.chk_offline.toggled.connect(self._on_offline_toggled)
-        self.chk_tray_close = QCheckBox("ウィンドウを閉じる (×) 時にタスクトレイへ格納する", gen_box)
-        self.chk_startup = QCheckBox("Windows ログイン時にトレイ最小化で自動起動する", gen_box)
-        gen_form.addRow(self.chk_offline)
-        gen_form.addRow(self.chk_tray_close)
-        gen_form.addRow(self.chk_startup)
-        self.btn_theme_dialog = QPushButton("テーマ＆カラー設定ダイアログを開く...", gen_box)
-        bind_button_icon(self.btn_theme_dialog, "btn_palette.svg")
         self.btn_theme_dialog.clicked.connect(self.theme_dialog_requested.emit)
-        gen_form.addRow("外観・テーマ:", self.btn_theme_dialog)
-        layout.addWidget(gen_box)
-
-        btn_row = QHBoxLayout()
-        btn_row.addStretch(1)
-        self.status_label = QLabel("", self)
-        btn_row.addWidget(self.status_label)
-        self.btn_save = QPushButton("設定を保存", self)
-        bind_button_icon(self.btn_save, "btn_save.svg")
         self.btn_save.clicked.connect(self.save_settings)
-        btn_row.addWidget(self.btn_save)
-        layout.addLayout(btn_row)
-        layout.addStretch(1)
 
     def _on_offline_toggled(self, offline: bool) -> None:
         self.btn_download.setEnabled(not offline)

@@ -7,21 +7,10 @@ import uuid
 from datetime import datetime
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QComboBox,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QHeaderView, QTableWidgetItem, QWidget
 
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.views.ui_schedule_view import Ui_ScheduleView
 from winrobo.scheduler.engine import SchedulerEngine
 from winrobo.scheduler.store import JobRecord, WorkspaceStore
 
@@ -42,93 +31,49 @@ class ScheduleView(QWidget):
         self.refresh()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
+        self.ui = Ui_ScheduleView()
+        self.ui.setupUi(self)
 
-        # Add form
-        form = QHBoxLayout()
-        self.name_edit = QLineEdit(self)
-        self.name_edit.setPlaceholderText("ジョブ名")
-        form.addWidget(self.name_edit)
+        self.name_edit = self.ui.name_edit
+        self.script_combo = self.ui.script_combo
+        self.trigger_type_combo = self.ui.trigger_type_combo
+        self.kind_combo = self.ui.kind_combo
+        self.spec_edit = self.ui.spec_edit
+        self.interval_spin = self.ui.interval_spin
+        self.policy_combo = self.ui.policy_combo
+        self.timeout_spin = self.ui.timeout_spin
+        self.btn_add = self.ui.btn_add
+        self.table = self.ui.table
+        self.btn_update = self.ui.btn_update
+        self.btn_run_now = self.ui.btn_run_now
+        self.btn_toggle = self.ui.btn_toggle
+        self.btn_delete = self.ui.btn_delete
+        self.btn_refresh = self.ui.btn_refresh
+        self.status_label = self.ui.status_label
 
-        self.script_combo = QComboBox(self)
-        form.addWidget(self.script_combo)
-
-        self.trigger_type_combo = QComboBox(self)
         for t in self.scheduler.registry.available_types():
             self.trigger_type_combo.addItem(t)
         self.trigger_type_combo.setCurrentText("time")
         self.trigger_type_combo.currentTextChanged.connect(self._on_trigger_type_changed)
-        form.addWidget(self.trigger_type_combo)
-
-        self.kind_combo = QComboBox(self)
-        self.kind_combo.addItems(["cron", "interval", "date"])
         self.kind_combo.currentTextChanged.connect(self._on_kind_changed)
-        form.addWidget(self.kind_combo)
-
-        self.spec_edit = QLineEdit("0 9 * * *", self)
-        self.spec_edit.setPlaceholderText("cron: '0 9 * * *' / date: ISO日時")
-        form.addWidget(self.spec_edit, 1)
-
-        self.interval_spin = QSpinBox(self)
-        self.interval_spin.setRange(1, 86400)
-        self.interval_spin.setValue(60)
-        self.interval_spin.setSuffix(" 秒")
         self.interval_spin.setVisible(False)
-        form.addWidget(self.interval_spin)
 
-        self.policy_combo = QComboBox(self)
-        self.policy_combo.addItems(["queue", "skip"])
-        form.addWidget(self.policy_combo)
-
-        self.timeout_spin = QSpinBox(self)
-        self.timeout_spin.setRange(0, 86400)
-        self.timeout_spin.setValue(0)
-        self.timeout_spin.setSpecialValueText("無制限")
-        self.timeout_spin.setSuffix(" 秒")
-        self.timeout_spin.setToolTip("ジョブ実行タイムアウト (0 = 無制限)")
-        form.addWidget(self.timeout_spin)
-
-        self.btn_add = QPushButton("追加", self)
-        bind_button_icon(self.btn_add, "btn_new.svg")
-        self.btn_add.clicked.connect(self.add_job)
-        form.addWidget(self.btn_add)
-        layout.addLayout(form)
-
-        # Jobs table
-        self.table = QTableWidget(0, 6, self)
-        self.table.setHorizontalHeaderLabels(
-            ["ジョブ名", "スクリプト", "トリガー", "ポリシー", "状態", "次回実行時刻"]
-        )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.currentCellChanged.connect(self._on_row_selected)
-        layout.addWidget(self.table, 1)
 
-        btns = QHBoxLayout()
-        self.btn_update = QPushButton("選択ジョブを上書き保存", self)
-        self.btn_run_now = QPushButton("今すぐテスト実行", self)
-        self.btn_toggle = QPushButton("有効/無効 切替", self)
-        self.btn_delete = QPushButton("削除", self)
-        self.btn_refresh = QPushButton("更新", self)
+        bind_button_icon(self.btn_add, "btn_new.svg")
         bind_button_icon(self.btn_update, "btn_save.svg")
         bind_button_icon(self.btn_run_now, "btn_play.svg")
         bind_button_icon(self.btn_toggle, "btn_toggle.svg")
         bind_button_icon(self.btn_delete, "btn_delete.svg")
         bind_button_icon(self.btn_refresh, "btn_refresh.svg")
+
+        self.btn_add.clicked.connect(self.add_job)
         self.btn_update.clicked.connect(self.update_selected_job)
         self.btn_run_now.clicked.connect(self.run_selected_job_now)
         self.btn_toggle.clicked.connect(self.toggle_selected_job)
         self.btn_delete.clicked.connect(self.delete_selected_job)
         self.btn_refresh.clicked.connect(self.refresh)
-        btns.addWidget(self.btn_update)
-        btns.addWidget(self.btn_run_now)
-        btns.addWidget(self.btn_toggle)
-        btns.addWidget(self.btn_delete)
-        btns.addWidget(self.btn_refresh)
-        btns.addStretch(1)
-        self.status_label = QLabel("", self)
-        btns.addWidget(self.status_label)
-        layout.addLayout(btns)
 
     def _on_trigger_type_changed(self, ttype: str) -> None:
         is_time = ttype == "time"

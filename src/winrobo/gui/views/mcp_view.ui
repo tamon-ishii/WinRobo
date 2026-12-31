@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>McpView</class>
+ <widget class="QWidget" name="McpView">
+  <layout class="QVBoxLayout" name="root_layout">
+   <item>
+    <widget class="QGroupBox" name="conn_group">
+     <property name="title">
+      <string>AI / MCP 接続設定</string>
+     </property>
+     <layout class="QGridLayout" name="conn_grid">
+      <item row="0" column="0">
+       <widget class="QLabel" name="lbl_ai">
+        <property name="text">
+         <string>AI 選択</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="ai_combo"/>
+      </item>
+      <item row="0" column="2">
+       <widget class="QLabel" name="lbl_cmd">
+        <property name="text">
+         <string>コマンド</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="3">
+       <widget class="QLineEdit" name="cmd_edit">
+        <property name="placeholderText">
+         <string>agy / codex / claude / gemini / 実行ファイルパス</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="4">
+       <widget class="QLabel" name="lbl_args">
+        <property name="text">
+         <string>追加引数</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="5">
+       <widget class="QLineEdit" name="args_edit">
+        <property name="placeholderText">
+         <string>任意 (例: --model ...)</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="lbl_workdir">
+        <property name="text">
+         <string>作業フォルダ</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1" colspan="3">
+       <widget class="QLineEdit" name="workdir_edit">
+        <property name="placeholderText">
+         <string>空欄の場合は現在の作業ディレクトリを使用</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="4">
+       <widget class="QPushButton" name="btn_browse_workdir">
+        <property name="text">
+         <string>参照...</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="5">
+       <widget class="QPushButton" name="btn_copy_mcp_config">
+        <property name="text">
+         <string>MCP設定コピー</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0" colspan="2">
+       <widget class="QCheckBox" name="chk_auto_mcp">
+        <property name="text">
+         <string>WinRobo MCP サーバー設定を自動連携</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="2">
+       <widget class="QPushButton" name="btn_connect">
+        <property name="text">
+         <string>接続</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="3">
+       <widget class="QPushButton" name="btn_disconnect">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="text">
+         <string>切断</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="4" colspan="2">
+       <widget class="QLabel" name="status_label">
+        <property name="text">
+         <string>状態: 未接続</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QSplitter" name="main_splitter">
+     <property name="orientation">
+      <enum>Qt::Orientation::Vertical</enum>
+     </property>
+     <widget class="QGroupBox" name="prompt_group">
+      <property name="title">
+       <string>プロンプトからスクリプト生成</string>
+      </property>
+      <layout class="QVBoxLayout" name="prompt_layout">
+       <item>
+        <layout class="QHBoxLayout" name="prompt_opts_layout">
+         <item>
+          <widget class="QLabel" name="lbl_script_name">
+           <property name="text">
+            <string>スクリプト名</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLineEdit" name="script_name_edit">
+           <property name="text">
+            <string>AI_Generated</string>
+           </property>
+           <property name="placeholderText">
+            <string>生成スクリプト名</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="chk_include_manual">
+           <property name="text">
+            <string>WinRobo APIマニュアルを含める</string>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QCheckBox" name="chk_auto_apply">
+           <property name="text">
+            <string>生成後にエディタへ反映</string>
+           </property>
+           <property name="checked">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QPlainTextEdit" name="prompt_edit">
+         <property name="maximumSize">
+          <size>
+           <width>16777215</width>
+           <height>150</height>
+          </size>
+         </property>
+         <property name="placeholderText">
+          <string>自動化したい手順を自然言語で入力してください...
+例: メモ帳を起動して「Hello WinRobo」と入力し、保存ダイアログでデスクトップに保存する</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="prompt_btn_layout">
+         <item>
+          <widget class="QPushButton" name="btn_generate">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>スクリプト生成</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_cancel_generate">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>生成中断</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_apply_script">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>エディタへ反映</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="gen_status_label">
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="prompt_spacer">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QGroupBox" name="console_group">
+      <property name="title">
+       <string>AI / MCP コンソール</string>
+      </property>
+      <layout class="QVBoxLayout" name="console_layout">
+       <item>
+        <widget class="QPlainTextEdit" name="console_output">
+         <property name="font">
+          <font>
+           <family>Consolas</family>
+           <pointsize>9</pointsize>
+          </font>
+         </property>
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
+         <property name="placeholderText">
+          <string>AI を選択して「接続」を押すと、起動ログおよびコンソール出力がここに表示されます</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="console_input_layout">
+         <item>
+          <widget class="QLineEdit" name="console_input">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="placeholderText">
+            <string>接続中の AI コンソールへコマンドまたはプロンプトを送信 (Enter)...</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_send_console">
+           <property name="enabled">
+            <bool>false</bool>
+           </property>
+           <property name="text">
+            <string>送信</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="btn_clear_console">
+           <property name="text">
+            <string>クリア</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

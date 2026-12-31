@@ -3,20 +3,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QPlainTextEdit,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QWidget
 
 from winrobo.core.win32_hooks import Win32GlobalHotkeyListener
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.views.ui_recorder_view import Ui_RecorderView
 from winrobo.recorder.codegen import generate_winrobo_script
 from winrobo.recorder.hook import ActionRecorder, RecordedEvent
 
@@ -38,48 +29,27 @@ class RecorderView(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("操作録画から WinRobo Python スクリプトを自動生成します。", self))
+        self.ui = Ui_RecorderView()
+        self.ui.setupUi(self)
 
-        ctrl = QHBoxLayout()
-        self.btn_start = QPushButton("録画開始", self)
-        self.btn_pause = QPushButton("一時停止", self)
-        self.btn_stop = QPushButton("録画停止・コード生成", self)
-        self.btn_pause.setEnabled(False)
-        self.btn_stop.setEnabled(False)
+        self.btn_start = self.ui.btn_start
+        self.btn_pause = self.ui.btn_pause
+        self.btn_stop = self.ui.btn_stop
+        self.chk_insert_sleeps = self.ui.chk_insert_sleeps
+        self.status_label = self.ui.status_label
+        self.preview_editor = self.ui.preview_editor
+        self.name_edit = self.ui.name_edit
+        self.btn_send = self.ui.btn_send
+
         bind_button_icon(self.btn_start, "btn_record.svg")
         bind_button_icon(self.btn_pause, "btn_pause.svg")
         bind_button_icon(self.btn_stop, "btn_stop.svg")
+        bind_button_icon(self.btn_send, "btn_save.svg")
 
         self.btn_start.clicked.connect(self.start_recording)
         self.btn_pause.clicked.connect(self.toggle_pause)
         self.btn_stop.clicked.connect(self.stop_recording)
-
-        ctrl.addWidget(self.btn_start)
-        ctrl.addWidget(self.btn_pause)
-        ctrl.addWidget(self.btn_stop)
-        self.chk_insert_sleeps = QCheckBox("1秒以上の待機を wr.sleep() として自動挿入", self)
-        ctrl.addWidget(self.chk_insert_sleeps)
-        ctrl.addStretch(1)
-        layout.addLayout(ctrl)
-
-        self.status_label = QLabel("待機中 (イベント数: 0) | 録画停止ホットキー: Ctrl+Alt+F9", self)
-        layout.addWidget(self.status_label)
-
-        self.preview_editor = QPlainTextEdit(self)
-        self.preview_editor.setFont(QFont("Consolas", 10))
-        self.preview_editor.setPlaceholderText("録画停止後に生成された Python コードが表示されます...")
-        layout.addWidget(self.preview_editor, 1)
-
-        save_row = QHBoxLayout()
-        save_row.addWidget(QLabel("保存スクリプト名:", self))
-        self.name_edit = QLineEdit("RecordedScript", self)
-        save_row.addWidget(self.name_edit, 1)
-        self.btn_send = QPushButton("スクリプトとして保存・エディタへ反映", self)
-        bind_button_icon(self.btn_send, "btn_save.svg")
         self.btn_send.clicked.connect(self._send_to_editor)
-        save_row.addWidget(self.btn_send)
-        layout.addLayout(save_row)
 
     def set_excluded_hwnd(self, hwnd: int) -> None:
         if hwnd:
