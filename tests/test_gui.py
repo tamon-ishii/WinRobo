@@ -94,6 +94,22 @@ def test_main_window_menus_dialogs_and_theme_switching(tmp_path: Path, monkeypat
         win.toggle_scheduler_pause()
         assert win.scheduler.is_paused is False
         assert "一時停止" in win.tray.act_pause.text()
+        win._on_emergency_stop()
+        assert win.scheduler.is_paused
+        assert "再開" in win.tray.act_pause.text()
+        from PySide6.QtWidgets import QMessageBox
+
+        warnings = []
+
+        def decline(*args):
+            warnings.append(args[2])
+            return QMessageBox.StandardButton.Cancel
+
+        monkeypatch.setattr(QMessageBox, "warning", decline)
+        win.scripts_view.code_editor.setPlainText("import subprocess\nsubprocess.run([])")
+        win.scripts_view.run_current_script()
+        assert "subprocess.run" in warnings[0]
+        assert win.scripts_view.btn_run.isEnabled()
     finally:
         win._force_quit = True
         win.failsafe.stop()
@@ -221,7 +237,7 @@ def test_all_views_buttons_triggers_and_logs(tmp_path: Path) -> None:
         mime_txt = QMimeData()
         mime_txt.setUrls([QUrl.fromLocalFile(str(txt))])
         drag_txt = QDragEnterEvent(
-            QPointF(10, 10).toPoint(), Qt.DropAction.CopyAction, mime_txt, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+            QPointF(10, 10), Qt.DropAction.CopyAction, mime_txt, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
         )
         win.dragEnterEvent(drag_txt)
         assert drag_txt.isAccepted() is False
@@ -230,7 +246,7 @@ def test_all_views_buttons_triggers_and_logs(tmp_path: Path) -> None:
         mime_py = QMimeData()
         mime_py.setUrls([QUrl.fromLocalFile(str(py1)), QUrl.fromLocalFile(str(py2)), QUrl.fromLocalFile(str(txt))])
         drag_py = QDragEnterEvent(
-            QPointF(10, 10).toPoint(), Qt.DropAction.CopyAction, mime_py, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+            QPointF(10, 10), Qt.DropAction.CopyAction, mime_py, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
         )
         win.dragEnterEvent(drag_py)
         assert drag_py.isAccepted() is True

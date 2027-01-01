@@ -1,6 +1,5 @@
 import threading
 import time
-from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -180,3 +179,32 @@ def test_process_runner_exec_and_cancel() -> None:
     t.join(timeout=2.0)
     assert res_cancel.cancelled is True
     assert res_cancel.success is False
+
+
+def test_session_guard_blocks_worker_and_resets_after_stop():
+    from winrobo.core.execution_guard import execution_guard, request_stop, stop_requested
+
+    with execution_guard() as acquired:
+        assert acquired
+        busy = ScriptProcessRunner().run_code("print('unexpected')")
+        assert busy.exit_code == 75 and not busy.stdout
+        request_stop()
+        assert stop_requested()
+        assert Robot().is_cancelled()
+    assert not stop_requested()
+    assert execute_script_in_process("pass").success
+
+
+def test_drag_releases_mouse_on_stop(monkeypatch):
+    import pytest
+
+    from winrobo.core import input_driver as driver
+    from winrobo.core.errors import ExecutionCancelledError
+
+    sent = []
+    monkeypatch.setattr(driver.ctypes.windll.user32, "SetCursorPos", lambda *args: None)
+    monkeypatch.setattr(driver, "_send_inputs", lambda inputs: sent.extend(inputs))
+    monkeypatch.setattr(driver, "stop_requested", lambda: True)
+    with pytest.raises(ExecutionCancelledError):
+        InputDriver().drag(0, 0, 1, 1)
+    assert [item.mi.dwFlags for item in sent] == [driver.MOUSEEVENTF_LEFTDOWN, driver.MOUSEEVENTF_LEFTUP]

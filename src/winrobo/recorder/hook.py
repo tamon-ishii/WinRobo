@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
-from winrobo.recorder.inspector import ElementSnapshot, inspect_point
+from winrobo.recorder.inspector import ElementSnapshot, can_record_focused_input, inspect_point
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class ActionRecorder:
         self._paused = False
         self._active_modifiers: set[str] = set()
         self._hook_listener: Any = None
+        self.suppressed_keys = 0
         self._last_left_down: tuple[int, int, float] | None = None
 
     @property
@@ -186,6 +188,9 @@ class ActionRecorder:
     ) -> RecordedEvent | None:
         if not self._recording or self._paused:
             return None
+        if self._hook_listener is not None and not can_record_focused_input():
+            self.suppressed_keys += 1
+            return None
         mods = set(modifiers) if modifiers is not None else set(self._active_modifiers)
 
         # Decode Win32 Ctrl+A..Z control characters (0x01..0x1A) back to 'a'..'z'
@@ -218,6 +223,7 @@ class ActionRecorder:
 
     def start(self, *, attach_hooks: bool = True) -> None:
         self.clear()
+        self.suppressed_keys = 0
         self._recording = True
         self._paused = False
         if not attach_hooks:

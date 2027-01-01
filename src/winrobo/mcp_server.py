@@ -190,19 +190,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
         if name == "run_code":
             code = str(arguments.get("code") or "")
             res = execute_script_in_process(code, script_name="<mcp_inline>")
-            return (
-                {
-                    "success": res.success,
-                    "cancelled": res.cancelled,
-                    "exit_code": res.exit_code,
-                    "duration_ms": res.duration_ms,
-                    "error": res.error,
-                    "stdout": res.stdout,
-                    "stderr": res.stderr,
-                    "steps": [s.to_dict() for s in res.steps],
-                },
-                not res.success,
-            )
+            return res.to_dict(), not res.success
 
         if name == "run_script":
             path = arguments.get("path")
@@ -213,19 +201,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict[str, Any], bo
                 return ({"success": False, "error": f"Script file not found: {p}"}, True)
             code = p.read_text(encoding="utf-8")
             res = execute_script_in_process(code, script_name=str(p))
-            return (
-                {
-                    "success": res.success,
-                    "cancelled": res.cancelled,
-                    "exit_code": res.exit_code,
-                    "duration_ms": res.duration_ms,
-                    "error": res.error,
-                    "stdout": res.stdout,
-                    "stderr": res.stderr,
-                    "steps": [s.to_dict() for s in res.steps],
-                },
-                not res.success,
-            )
+            return res.to_dict(), not res.success
 
         return ({"error": f"Unknown tool: {name}"}, True)
     except Exception as exc:

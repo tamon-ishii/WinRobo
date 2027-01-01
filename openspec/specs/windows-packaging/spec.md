@@ -30,3 +30,10 @@ WinRobo を Nuitka により Windows 向けスタンドアロン実行ファイ�
 #### Scenario: 外部 Python 環境なしでのワーカー実行スモークテスト
 - **WHEN** 配布用 Zip を展開したディレクトリ内の `WinRobo.exe` に対し `--run-script <test_script.py>` を実行する
 - **THEN** 外部 `python.exe` に依存せず `exec()` によりテストスクリプトが正常終了し、終了コード 0 と期待された出力を返す
+
+### Requirement: 配布版の実行互換性
+配布版は実行ガードと録画の保護判定に必要な Windows API バインディングを同梱し、開発版と同じ実行結果形式を提供しなければならない（SHALL）。
+
+#### Scenario: 配布版の同時起動
+- **WHEN** 先行スクリプトの実行中に別の EXE からスクリプトを実行する
+- **THEN** GUI を開かず終了コード 75 を返す

@@ -6,6 +6,8 @@ import ctypes
 import time
 from dataclasses import dataclass, field
 
+from winrobo.core.errors import ExecutionCancelledError
+from winrobo.core.execution_guard import stop_requested
 
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
@@ -302,15 +304,19 @@ class InputDriver:
         user32.SetCursorPos(int(x1), int(y1))
         time.sleep(0.03)
         _send_inputs([INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTDOWN))])
-        n_steps = max(2, int(steps))
-        step_sleep = max(0.005, duration / n_steps)
-        for i in range(1, n_steps + 1):
-            t = i / n_steps
-            nx = int(round(x1 + (x2 - x1) * t))
-            ny = int(round(y1 + (y2 - y1) * t))
-            user32.SetCursorPos(nx, ny)
-            time.sleep(step_sleep)
-        _send_inputs([INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTUP))])
+        try:
+            n_steps = max(2, int(steps))
+            step_sleep = max(0.005, duration / n_steps)
+            for i in range(1, n_steps + 1):
+                if stop_requested():
+                    raise ExecutionCancelledError("Drag cancelled")
+                t = i / n_steps
+                nx = int(round(x1 + (x2 - x1) * t))
+                ny = int(round(y1 + (y2 - y1) * t))
+                user32.SetCursorPos(nx, ny)
+                time.sleep(step_sleep)
+        finally:
+            _send_inputs([INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTUP))])
 
     def clipboard_set(self, text: str) -> None:
         """Set Unicode text into the Windows clipboard."""

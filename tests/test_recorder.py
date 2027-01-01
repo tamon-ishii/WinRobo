@@ -5,6 +5,42 @@ from winrobo.recorder.hook import ActionRecorder, RecordedEvent
 from winrobo.recorder.inspector import ElementSnapshot
 
 
+def test_live_hook_discards_sensitive_keys_before_callbacks(monkeypatch):
+    from winrobo.core import win32_hooks
+    from winrobo.recorder import hook
+
+    seen = []
+    monkeypatch.setattr(win32_hooks.Win32InputHookListener, "start", lambda self: None)
+    rec = ActionRecorder(on_event=seen.append)
+    rec.start()
+    monkeypatch.setattr(hook, "can_record_focused_input", lambda: False)
+    assert rec.record_key_press(char="x") is None
+    assert rec.record_key_press(key_name="enter") is None
+    assert not rec.events and not seen and rec.suppressed_keys == 2
+    monkeypatch.setattr(hook, "can_record_focused_input", lambda: True)
+    rec.record_key_press(char="a")
+    assert rec.stop() == seen and len(seen) == 1
+
+
+def test_password_and_unknown_focus_are_not_recordable(monkeypatch):
+    from types import SimpleNamespace
+
+    from pywinauto import uia_defines
+
+    from winrobo.recorder.inspector import can_record_focused_input
+
+    field = SimpleNamespace(CurrentHasKeyboardFocus=True, CurrentIsPassword=True)
+    automation = SimpleNamespace(get_focused_element=lambda: field)
+    monkeypatch.setattr(uia_defines, "IUIA", lambda: automation)
+    assert not can_record_focused_input()
+    field.CurrentIsPassword = False
+    assert can_record_focused_input()
+    field.CurrentHasKeyboardFocus = False
+    assert not can_record_focused_input()
+    automation.get_focused_element = lambda: None
+    assert not can_record_focused_input()
+
+
 def test_recorder_excludes_own_window() -> None:
     def fake_inspector(x: int, y: int) -> ElementSnapshot:
         if x < 100:

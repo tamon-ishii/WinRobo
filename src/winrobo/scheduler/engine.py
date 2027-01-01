@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import queue
 import threading
 import uuid
-from datetime import datetime, timezone
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable
 
 from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
 from winrobo.scheduler.store import JobRecord, RunHistoryRecord, ScriptRecord, WorkspaceStore
@@ -37,24 +39,40 @@ class SchedulerEngine:
         self.store = store
         self.registry = registry or create_default_trigger_registry()
         self._runner = ScriptProcessRunner(entry_script=entry_script, data_dir=store.data_dir)
-        self._custom_executor = executor is not None
-        self._executor = executor or self._default_execute
+
+        self._executor = executor
         self._on_log = on_log
         self._on_history = on_history
 
         self._triggers: dict[str, BaseTrigger] = {}
         self._lock = threading.Lock()
         self._exec_lock = threading.Lock()
-        self._queue: queue.Queue[tuple[JobRecord, TriggerEvent] | None] = queue.Queue()
+        self._queue: queue.Queue[tuple[JobRecord, TriggerEvent, threading.Event] | None] = queue.Queue()
+        self._batch = threading.Event()
         self._worker: threading.Thread | None = None
         self._running = False
         self._paused = False
         self._busy = False
 
-    def _default_execute(
-        self, script: ScriptRecord, log_cb: Callable[[str], None] | None
-    ) -> ScriptRunResult:
-        return self._runner.run_code(script.code, log_callback=log_cb)
+    @contextmanager
+    def _execution_slot(self) -> Iterator[None]:
+        with self._exec_lock:
+            with self._lock:
+                self._busy = True
+            try:
+                yield
+            finally:
+                with self._lock:
+                    self._busy = False
+
+    def _record(self, rec: RunHistoryRecord) -> RunHistoryRecord:
+        self.store.append_history(rec)
+        if self._on_history:
+            try:
+                self._on_history(rec)
+            except Exception:
+                logging.exception("History callback failed for %s", rec.id)
+        return rec
 
     @property
     def is_running(self) -> bool:
@@ -75,7 +93,8 @@ class SchedulerEngine:
                 return
             self._running = True
             self._paused = False
-            self._worker = threading.Thread(target=self._worker_loop, daemon=True)
+            self._queue = queue.Queue()
+            self._worker = threading.Thread(target=self._worker_loop, args=(self._queue,), daemon=True)
             self._worker.start()
         self.reload_jobs()
 
@@ -85,6 +104,8 @@ class SchedulerEngine:
             if not self._running:
                 return
             self._running = False
+            self._batch.set()
+            self._batch = threading.Event()
             self._queue.put(None)
             worker = self._worker
             self._worker = None
@@ -101,6 +122,20 @@ class SchedulerEngine:
     def cancel_current(self) -> None:
         self._runner.cancel()
 
+    def emergency_stop(self) -> None:
+        from winrobo.core.execution_guard import request_stop
+
+        with self._lock:
+            self._paused = True
+            self._batch.set()
+            self._batch = threading.Event()
+        try:
+            request_stop()
+        except OSError:
+            logging.exception("Could not signal the Windows session")
+        finally:
+            self.cancel_current()
+
     def run_manual(
         self,
         code: str,
@@ -109,21 +144,17 @@ class SchedulerEngine:
         script_name: str = "Untitled",
         log_callback: Callable[[str], None] | None = None,
         timeout_seconds: float = 0.0,
+        cancel_event: threading.Event | None = None,
     ) -> ScriptRunResult:
         """Execute a script manually with the same single-flight lock and history recording as scheduled jobs."""
-        started_at = datetime.now(timezone.utc).isoformat()
-        with self._exec_lock:
-            with self._lock:
-                self._busy = True
-            try:
-                res = self._runner.run_code(
-                    code,
-                    log_callback=log_callback or self._on_log,
-                    timeout_seconds=timeout_seconds,
-                )
-            finally:
-                with self._lock:
-                    self._busy = False
+        with self._execution_slot():
+            started_at = datetime.now(UTC).isoformat()
+            res = self._runner.run_code(
+                code,
+                log_callback=log_callback or self._on_log,
+                timeout_seconds=timeout_seconds,
+                cancel_event=cancel_event,
+            )
 
         rec = RunHistoryRecord(
             id=uuid.uuid4().hex[:10],
@@ -132,7 +163,7 @@ class SchedulerEngine:
             script_name=script_name or "Untitled",
             trigger_type="manual",
             started_at=started_at,
-            finished_at=datetime.now(timezone.utc).isoformat(),
+            finished_at=datetime.now(UTC).isoformat(),
             success=res.success,
             cancelled=res.cancelled,
             exit_code=res.exit_code,
@@ -140,9 +171,7 @@ class SchedulerEngine:
             stdout=res.stdout,
             stderr=res.stderr,
         )
-        self.store.append_history(rec)
-        if self._on_history:
-            self._on_history(rec)
+        self._record(rec)
         return res
 
     def run_job_now(self, job_id: str) -> RunHistoryRecord | None:
@@ -197,99 +226,95 @@ class SchedulerEngine:
             return
 
         with self._lock:
-            currently_busy = self._busy
+            if not self._running or self._paused:
+                return
+            if not self._busy or job.concurrency_policy != "skip":
+                self._queue.put((job, event, self._batch))
+                return
 
-        if currently_busy and job.concurrency_policy == "skip":
-            script = self.store.get_script(job.script_id)
-            now = datetime.now(timezone.utc).isoformat()
-            rec = RunHistoryRecord(
-                id=uuid.uuid4().hex[:10],
-                job_id=job.id,
-                script_id=job.script_id,
-                script_name=script.name if script else job.script_id,
-                trigger_type=event.trigger_type,
-                started_at=now,
-                finished_at=now,
-                success=False,
-                cancelled=False,
-                skipped=True,
-                error="Skipped due to active script execution (concurrency_policy=skip)",
-            )
-            self.store.append_history(rec)
-            if self._on_history:
-                self._on_history(rec)
-            if self._on_log:
-                self._on_log(f"[scheduler] Skipped job '{job.name}' (already busy)")
-            return
+        self._skip(job, event, "Skipped due to active script execution (concurrency_policy=skip)")
 
-        self._queue.put((job, event))
-
-    def _worker_loop(self) -> None:
-        while True:
-            item = self._queue.get()
-            if item is None:
-                self._queue.task_done()
-                break
-            job, event = item
-            try:
-                self._execute_job(job, event)
-            finally:
-                self._queue.task_done()
-
-    def _execute_job(self, job: JobRecord, event: TriggerEvent) -> RunHistoryRecord:
+    def _skip(self, job: JobRecord, event: TriggerEvent, reason: str) -> RunHistoryRecord:
         script = self.store.get_script(job.script_id)
-        started_at = datetime.now(timezone.utc).isoformat()
-        if script is None:
-            rec = RunHistoryRecord(
-                id=uuid.uuid4().hex[:10],
-                job_id=job.id,
-                script_id=job.script_id,
-                script_name="<missing>",
-                trigger_type=event.trigger_type,
-                started_at=started_at,
-                finished_at=datetime.now(timezone.utc).isoformat(),
-                success=False,
-                cancelled=False,
-                error=f"Script {job.script_id!r} not found",
-            )
-            self.store.append_history(rec)
-            if self._on_history:
-                self._on_history(rec)
-            return rec
+        now = datetime.now(UTC).isoformat()
+        rec = RunHistoryRecord(
+            id=uuid.uuid4().hex[:10],
+            job_id=job.id,
+            script_id=job.script_id,
+            script_name=script.name if script else job.script_id,
+            trigger_type=event.trigger_type,
+            started_at=now,
+            finished_at=now,
+            success=False,
+            cancelled=False,
+            skipped=True,
+            error=reason,
+        )
+        self._record(rec)
+        if self._on_log:
+            self._on_log(f"[scheduler] Skipped job '{job.name}' ({reason})")
+        return rec
 
-        with self._exec_lock:
-            with self._lock:
-                self._busy = True
+    def _worker_loop(self, pending: queue.Queue[tuple[JobRecord, TriggerEvent, threading.Event] | None]) -> None:
+        while True:
+            item = pending.get()
             try:
+                if item is None:
+                    return
+                job, event, batch = item
+                self._execute_job(job, event, batch=batch)
+            except Exception:
+                logging.exception("Scheduler could not process queued job")
+            finally:
+                pending.task_done()
+
+    def _execute_job(
+        self, job: JobRecord, event: TriggerEvent, *, batch: threading.Event | None = None
+    ) -> RunHistoryRecord:
+        with self._execution_slot():
+            # Manual tests may intentionally run disabled jobs. Recheck automatic
+            # requests only after any competing manual execution has finished.
+            if batch is not None:
+                if not self._running or self._worker is not threading.current_thread():
+                    return self._skip(job, event, "Scheduler stopped")
+                if batch.is_set():
+                    return self._skip(job, event, "Emergency stop")
+                current = next((j for j in self.store.list_jobs() if j.id == job.id), None)
+                if current != job or not job.enabled:
+                    return self._skip(job, event, "Job disabled, changed or deleted while queued")
+
+            started_at = datetime.now(UTC).isoformat()
+            script = self.store.get_script(job.script_id)
+            try:
+                if script is None:
+                    raise LookupError(f"Script {job.script_id!r} not found")
                 if self._on_log:
                     self._on_log(f"[scheduler] Running '{script.name}' (trigger={event.trigger_type})")
-                if self._custom_executor:
+                if self._executor is not None:
                     res = self._executor(script, self._on_log)
                 else:
                     res = self._runner.run_code(
                         script.code,
                         log_callback=self._on_log,
                         timeout_seconds=job.timeout_seconds,
+                        cancel_event=batch,
                     )
-                rec = RunHistoryRecord(
-                    id=uuid.uuid4().hex[:10],
-                    job_id=job.id,
-                    script_id=script.id,
-                    script_name=script.name,
-                    trigger_type=event.trigger_type,
-                    started_at=started_at,
-                    finished_at=datetime.now(timezone.utc).isoformat(),
-                    success=res.success,
-                    cancelled=res.cancelled,
-                    exit_code=res.exit_code,
-                    error=res.error,
-                    stdout=res.stdout,
-                    stderr=res.stderr,
-                )
-                self.store.append_history(rec)
-                if self._on_history:
-                    self._on_history(rec)
-                return rec
-            finally:
-                with self._lock:
-                    self._busy = False
+            except Exception as exc:
+                res = ScriptRunResult(False, False, 1, "", "", error=f"{type(exc).__name__}: {exc}")
+
+            rec = RunHistoryRecord(
+                id=uuid.uuid4().hex[:10],
+                job_id=job.id,
+                script_id=job.script_id,
+                script_name=script.name if script else "<missing>",
+                trigger_type=event.trigger_type,
+                started_at=started_at,
+                finished_at=datetime.now(UTC).isoformat(),
+                success=res.success,
+                cancelled=res.cancelled,
+                exit_code=res.exit_code,
+                error=res.error,
+                stdout=res.stdout,
+                stderr=res.stderr,
+            )
+        return self._record(rec)

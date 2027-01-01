@@ -6,10 +6,11 @@ import re
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 from winrobo.config.settings import AppSettings, SettingsManager
 from winrobo.core.errors import ElementNotFoundError, ExecutionCancelledError
@@ -1332,6 +1333,10 @@ class Robot:
         self._cancel_event.clear()
 
     def is_cancelled(self) -> bool:
+        from winrobo.core.execution_guard import stop_requested
+
+        if stop_requested():
+            self._cancel_event.set()
         if self.corner_failsafe and is_cursor_in_failsafe_corner():
             self._cancel_event.set()
         return self._cancel_event.is_set()
@@ -1373,7 +1378,7 @@ class Robot:
         detail: str = "",
     ) -> StepLog:
         step = StepLog(
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             action=action,
             target=target,
             backend=backend,

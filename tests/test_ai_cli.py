@@ -10,6 +10,27 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 
+def test_cli_and_mcp_share_unicode_result(tmp_path: Path) -> None:
+    from winrobo.mcp_server import _call_tool
+
+    path = tmp_path / "sample.py"
+    code = "print('日本語—')"
+    path.write_text(code, encoding="utf-8")
+    for tool, args, value in [
+        ("run_code", {"code": code}, code),
+        ("run_script", {"path": str(path)}, str(path)),
+    ]:
+        actual, failed = _call_tool(tool, args)
+        assert not failed
+        result = _run_cli("--" + tool.replace("_", "-"), value, "--json")
+        assert result.returncode == 0
+        expected = json.loads(result.stdout)
+        assert expected["stdout"].strip() == "日本語—"
+        assert actual.pop("duration_ms") >= 0
+        assert expected.pop("duration_ms") >= 0
+        assert actual == expected
+
+
 def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(ROOT_DIR / "main.py"), *args],

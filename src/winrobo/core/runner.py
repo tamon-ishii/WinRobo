@@ -12,12 +12,14 @@ import tempfile
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import winrobo
 from winrobo.core.errors import ExecutionCancelledError
+from winrobo.core.execution_guard import execution_guard
 from winrobo.core.robot import Robot, StepLog
 from winrobo.vision.screen_capture import enable_dpi_awareness
 
@@ -35,6 +37,18 @@ class ScriptRunResult:
     duration_ms: int = 0
     error: str = ""
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "success": self.success,
+            "cancelled": self.cancelled,
+            "exit_code": self.exit_code,
+            "duration_ms": self.duration_ms,
+            "error": self.error,
+            "stdout": self.stdout,
+            "stderr": self.stderr,
+            "steps": [s.to_dict() for s in self.steps],
+        }
+
 
 def execute_script_in_process(
     code: str,
@@ -46,6 +60,21 @@ def execute_script_in_process(
     extra_globals: dict[str, Any] | None = None,
 ) -> ScriptRunResult:
     """Execute a Python automation script via compile()+exec() with a bound Robot instance."""
+    with execution_guard() as acquired:
+        if not acquired:
+            message = "Another WinRobo script is running in this Windows session"
+            return ScriptRunResult(False, False, 75, "", message + "\n", error=message)
+        return _execute(code, script_name, cancel_event, step_callback, robot, extra_globals)
+
+
+def _execute(
+    code: str,
+    script_name: str,
+    cancel_event: threading.Event | None,
+    step_callback: Callable[[StepLog], None] | None,
+    robot: Robot | None,
+    extra_globals: dict[str, Any] | None,
+) -> ScriptRunResult:
     start = time.monotonic()
     ev = cancel_event or threading.Event()
     bot = robot or Robot(cancel_event=ev, step_callback=step_callback)
@@ -89,7 +118,7 @@ def execute_script_in_process(
             duration_ms=int((time.monotonic() - start) * 1000),
             error=str(exc),
         )
-    except Exception as exc:
+    except (Exception, SystemExit) as exc:
         tb = traceback.format_exc()
         return ScriptRunResult(
             success=False,
@@ -115,8 +144,10 @@ def execute_script_file_cli(script_path: Path) -> int:
 
     code = path.read_text(encoding="utf-8")
 
+    output = sys.stdout
+
     def _emit(step: StepLog) -> None:
-        print(STEP_PREFIX + json.dumps(step.to_dict(), ensure_ascii=False), flush=True)
+        print(STEP_PREFIX + json.dumps(step.to_dict(), ensure_ascii=True), file=output, flush=True)
 
     result = execute_script_in_process(code, script_name=str(path), step_callback=_emit)
     if result.stdout:
@@ -157,8 +188,7 @@ class ScriptProcessRunner:
             proc = self._proc
         if proc is not None and proc.poll() is None:
             try:
-                proc.terminate()
-                proc.wait(timeout=3.0)
+                proc.wait(timeout=0.15)
             except Exception:
                 try:
                     proc.kill()
@@ -172,6 +202,7 @@ class ScriptProcessRunner:
         log_callback: Callable[[str], None] | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
         timeout_seconds: float = 0.0,
+        cancel_event: threading.Event | None = None,
     ) -> ScriptRunResult:
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".py", prefix="winrobo_run_", delete=False, encoding="utf-8"
@@ -184,6 +215,7 @@ class ScriptProcessRunner:
                 log_callback=log_callback,
                 step_callback=step_callback,
                 timeout_seconds=timeout_seconds,
+                cancel_event=cancel_event,
             )
         finally:
             try:
@@ -198,9 +230,12 @@ class ScriptProcessRunner:
         log_callback: Callable[[str], None] | None = None,
         step_callback: Callable[[StepLog], None] | None = None,
         timeout_seconds: float = 0.0,
+        cancel_event: threading.Event | None = None,
     ) -> ScriptRunResult:
         start = time.monotonic()
         with self._lock:
+            if cancel_event is not None and cancel_event.is_set():
+                return ScriptRunResult(False, True, 130, "", "", error="Execution cancelled")
             self._cancelled = False
             self._timed_out = False
         cmd = build_worker_command(script_path, self.entry_script)
@@ -210,6 +245,7 @@ class ScriptProcessRunner:
 
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         child_env = os.environ.copy()
+        child_env["PYTHONIOENCODING"] = "utf-8"
         if self.data_dir is not None:
             child_env["WINROBO_DATA_DIR"] = str(self.data_dir.resolve())
         proc = subprocess.Popen(
@@ -224,13 +260,18 @@ class ScriptProcessRunner:
         )
         with self._lock:
             self._proc = proc
+            cancelled_at_launch = self._cancelled
+        if cancelled_at_launch:
+            proc.terminate()
 
         timer: threading.Timer | None = None
         if timeout_seconds and timeout_seconds > 0:
             def _on_timeout() -> None:
                 with self._lock:
+                    if self._proc is not proc or proc.poll() is not None:
+                        return
                     self._timed_out = True
-                self.cancel()
+                proc.terminate()
 
             timer = threading.Timer(float(timeout_seconds), _on_timeout)
             timer.daemon = True

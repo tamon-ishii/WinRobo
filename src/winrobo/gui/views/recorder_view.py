@@ -107,7 +107,10 @@ class RecorderView(QWidget):
         self.btn_start.setEnabled(True)
         self.btn_pause.setEnabled(False)
         self.btn_stop.setEnabled(False)
-        self.status_label.setText(f"録画完了 (イベント数: {len(events)})")
+        status = f"録画完了 (イベント数: {len(events)})"
+        if self._recorder.suppressed_keys:
+            status += f" | 保護対象・判定不能のキー入力を {self._recorder.suppressed_keys} 件除外"
+        self.status_label.setText(status)
         return code
 
     def _send_to_editor(self) -> None:

@@ -35,6 +35,9 @@ def get_third_party_licenses_text() -> str:
 
 
 def _emit_output(payload: dict[str, Any], *, as_json: bool, plain_text: str = "") -> None:
+    # Redirected Windows stdout can default to CP932, which loses Unicode text.
+    if hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     if as_json:
         print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
     elif plain_text:
@@ -202,18 +205,8 @@ def run_cli_action(args: Any) -> int | None:
     if run_code is not None:
         enable_dpi_awareness()
         res = execute_script_in_process(str(run_code), script_name="<cli_inline>")
-        payload = {
-            "success": res.success,
-            "cancelled": res.cancelled,
-            "exit_code": res.exit_code,
-            "duration_ms": res.duration_ms,
-            "error": res.error,
-            "stdout": res.stdout,
-            "stderr": res.stderr,
-            "steps": [s.to_dict() for s in res.steps],
-        }
         if as_json:
-            print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
+            _emit_output(res.to_dict(), as_json=True)
         else:
             if res.stdout:
                 sys.stdout.write(res.stdout)
@@ -236,17 +229,7 @@ def run_cli_action(args: Any) -> int | None:
                 return 2
             code = p.read_text(encoding="utf-8")
             res = execute_script_in_process(code, script_name=str(p))
-            payload = {
-                "success": res.success,
-                "cancelled": res.cancelled,
-                "exit_code": res.exit_code,
-                "duration_ms": res.duration_ms,
-                "error": res.error,
-                "stdout": res.stdout,
-                "stderr": res.stderr,
-                "steps": [s.to_dict() for s in res.steps],
-            }
-            print(json.dumps(payload, ensure_ascii=False, indent=2), flush=True)
+            _emit_output(res.to_dict(), as_json=True)
             return res.exit_code
         return execute_script_file_cli(Path(run_script))
 

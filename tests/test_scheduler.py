@@ -149,3 +149,99 @@ def test_custom_trigger_extensibility_and_concurrency_policies(tmp_path: Path) -
     assert any(h.job_id == "jb" and h.skipped is True for h in history)
     assert executed.count("JobA") == 2
     assert "JobB" not in executed
+
+
+def test_queue_rechecks_jobs_and_survives_executor_failure(tmp_path: Path) -> None:
+    store = WorkspaceStore(tmp_path)
+    registry = create_default_trigger_registry()
+    registry.register("custom_condition", CustomConditionTrigger)
+    names = ["first", "disabled", "deleted", "edited", "last"]
+    jobs = {}
+    for name in names:
+        script = store.save_script(name, "pass")
+        jobs[name] = store.save_job(JobRecord(name, name, script.id, trigger_type="custom_condition"))
+
+    started = threading.Event()
+    release = threading.Event()
+    done = threading.Event()
+    calls = []
+
+    def execute(script, log):
+        calls.append(script.name)
+        if script.name == "first":
+            started.set()
+            release.wait(timeout=5)
+            raise RuntimeError("executor failed")
+        return ScriptRunResult(True, False, 0, "", "")
+
+    def observe(record):
+        if record.job_id == "first":
+            raise ValueError("callback failed")
+        if record.job_id == "last":
+            done.set()
+
+    engine = SchedulerEngine(store, registry=registry, executor=execute, on_history=observe)
+    engine.start()
+    try:
+        for name in names:
+            trigger = engine.get_trigger(name)
+            assert isinstance(trigger, CustomConditionTrigger)
+            trigger.simulate_fire()
+            if name == "first":
+                assert started.wait(timeout=2)
+        jobs["disabled"].enabled = False
+        store.save_job(jobs["disabled"])
+        store.delete_job("deleted")
+        jobs["edited"].timeout_seconds = 42
+        store.save_job(jobs["edited"])
+        release.set()
+        assert done.wait(timeout=3)
+    finally:
+        release.set()
+        engine.stop()
+
+    records = store.list_history()
+    assert len(records) == len(names)
+    assert calls == ["first", "last"]
+    assert {r.job_id for r in records if r.skipped} == {"disabled", "deleted", "edited"}
+    assert any(r.job_id == "first" and not r.success and "executor failed" in r.error for r in records)
+    assert any(r.job_id == "last" and r.success for r in records)
+    assert not engine.is_busy
+
+
+def test_emergency_stop_invalidates_pending_even_after_resume(tmp_path: Path):
+    store = WorkspaceStore(tmp_path)
+    script = store.save_script("Pending", "pass")
+    registry = create_default_trigger_registry()
+    registry.register("custom_condition", CustomConditionTrigger)
+    store.save_job(JobRecord("job", "Job", script.id, trigger_type="custom_condition"))
+    started, release, skipped = threading.Event(), threading.Event(), threading.Event()
+    calls = []
+
+    def execute(script, log):
+        calls.append(script.id)
+        started.set()
+        release.wait(timeout=3)
+        return ScriptRunResult(True, False, 0, "", "")
+
+    def observe(record):
+        if record.skipped and record.error == "Emergency stop":
+            skipped.set()
+
+    engine = SchedulerEngine(store, registry=registry, executor=execute, on_history=observe)
+    engine.start()
+    try:
+        trigger = engine.get_trigger("job")
+        assert isinstance(trigger, CustomConditionTrigger)
+        trigger.simulate_fire()
+        assert started.wait(timeout=2)
+        trigger.simulate_fire()
+        engine.emergency_stop()
+        assert engine.is_paused
+        engine.resume()
+        release.set()
+        assert skipped.wait(timeout=2)
+        assert calls == [script.id]
+    finally:
+        release.set()
+        engine.stop()

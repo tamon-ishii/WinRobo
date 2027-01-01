@@ -10,12 +10,14 @@ from PySide6.QtWidgets import QApplication, QDialog
 from pyside6_base_main_window import BaseMainWindow, SettingsStorage, ThemeMode
 from pyside6_dark_theme import (
     SvgPictogramIcon,
-    ThemeManager as DarkThemeManager,
     apply_dark_theme,
     apply_theme,
     derive_dark_colors,
     list_theme_presets,
     open_color_settings_dialog,
+)
+from pyside6_dark_theme import (
+    ThemeManager as DarkThemeManager,
 )
 
 from winrobo.cli import get_ai_manual_text, get_third_party_licenses_text
@@ -298,9 +300,10 @@ class WinRoboMainWindow(BaseMainWindow):
         dlg.exec()
 
     def _on_emergency_stop(self) -> None:
+        self.scheduler.emergency_stop()
+        self.tray.set_scheduler_paused(True)
         self.scripts_view.stop_execution()
-        self.scheduler.cancel_current()
-        self.logs_view.append_log("[failsafe] 緊急停止ホットキー (Ctrl+Alt+Esc) を検知し実行を中断しました")
+        self.logs_view.append_log("[failsafe] 停止を要求し、予約実行を一時停止しました。再開はトレイから行えます。")
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         mime = event.mimeData()

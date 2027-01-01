@@ -21,6 +21,22 @@ class ElementSnapshot:
     vision_label: str = ""
 
 
+def can_record_focused_input() -> bool:
+    """Unknown focus is sensitive. Never query the focused control's value."""
+    try:
+        import pythoncom
+        from pywinauto.uia_defines import IUIA
+
+        pythoncom.CoInitialize()
+        try:
+            focused = IUIA().get_focused_element()
+            return bool(focused and focused.CurrentHasKeyboardFocus and not focused.CurrentIsPassword)
+        finally:
+            pythoncom.CoUninitialize()
+    except Exception:
+        return False
+
+
 def _get_root_window_at(x: int, y: int) -> tuple[int, str]:
     class POINT(ctypes.Structure):
         _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
@@ -74,18 +90,21 @@ def inspect_point(x: int, y: int, *, ocr_fallback: bool = True) -> ElementSnapsh
 
     elem_name = ""
     control_type = ""
+    allow_ocr = False
     try:
         from pywinauto.uia_element_info import UIAElementInfo
 
         info = UIAElementInfo.from_point(int(x), int(y))
         if info is not None:
-            elem_name = (info.name or "").strip()
             control_type = str(info.control_type or "")
+            if not info.element.CurrentIsPassword:
+                elem_name = (info.name or "").strip()
+                allow_ocr = True
     except Exception:
         pass
 
     vision_label = ""
-    if not elem_name and ocr_fallback:
+    if allow_ocr and not elem_name and ocr_fallback:
         vision_label = _ocr_label_around(int(x), int(y))
 
     return ElementSnapshot(

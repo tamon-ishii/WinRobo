@@ -6,13 +6,15 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QListWidgetItem, QMessageBox, QWidget
 
 from winrobo.core.runner import ScriptProcessRunner, ScriptRunResult
+from winrobo.core.script_review import review_calls
 from winrobo.gui.highlighter import PythonSyntaxHighlighter
 from winrobo.gui.icons import bind_button_icon
+from winrobo.gui.script_worker import ScriptRunWorker
 from winrobo.gui.views.ui_scripts_view import Ui_ScriptsView
 from winrobo.scheduler.store import ScriptRecord, WorkspaceStore
 
@@ -49,45 +51,6 @@ import winrobo as wr
 # win.type_text("Hello from WinRobo!")
 print("WinRobo script ready")
 '''
-
-
-class ScriptRunWorker(QThread):
-    log_line = Signal(str)
-    finished_result = Signal(object)
-
-    def __init__(
-        self,
-        code: str,
-        runner: ScriptProcessRunner,
-        *,
-        scheduler: SchedulerEngine | None = None,
-        script_id: str | None = None,
-        script_name: str = "Untitled",
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self._code = code
-        self._runner = runner
-        self._scheduler = scheduler
-        self._script_id = script_id
-        self._script_name = script_name
-
-    def run(self) -> None:
-        if self._scheduler is not None:
-            res = self._scheduler.run_manual(
-                self._code,
-                script_id=self._script_id,
-                script_name=self._script_name,
-                log_callback=self.log_line.emit,
-            )
-        else:
-            res = self._runner.run_code(self._code, log_callback=self.log_line.emit)
-        self.finished_result.emit(res)
-
-    def cancel(self) -> None:
-        if self._scheduler is not None:
-            self._scheduler.cancel_current()
-        self._runner.cancel()
 
 
 class ScriptsView(QWidget):
@@ -299,6 +262,20 @@ class ScriptsView(QWidget):
         if not code.strip():
             QMessageBox.warning(self, "WinRobo", "実行するコードが空です。")
             return
+        if not self.check_syntax():
+            return
+        findings = review_calls(code)
+        if findings:
+            answer = QMessageBox.warning(
+                self, "実行前の確認",
+                "ファイル削除や外部通信などに使われる呼び出しがあります。\n"
+                + "\n".join(findings[:10])
+                + "\nコード全体を確認しましたか？ 実行すると現在のユーザー権限で動作します。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.btn_run.setEnabled(False)
         self.btn_stop.setEnabled(True)
         self.status_label.setText("実行中...")
